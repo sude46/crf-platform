@@ -1,0 +1,140 @@
+export const STAGES = [
+  'admission',
+  'preop',
+  'intraop',
+  'postop',
+  'followup1',
+  'followup2',
+  'followup3',
+] as const;
+
+export type StageKey = (typeof STAGES)[number];
+
+export const STAGE_LABELS: Record<StageKey, string> = {
+  admission: '入院',
+  preop: '术前',
+  intraop: '术中',
+  postop: '术后',
+  followup1: '随访1',
+  followup2: '随访2',
+  followup3: '随访3',
+};
+
+export const USER_ROLES = ['admin', 'designer', 'recorder', 'viewer'] as const;
+
+export type UserRole = (typeof USER_ROLES)[number];
+
+export const USER_ROLE_LABELS: Record<UserRole, string> = {
+  admin: '管理员',
+  designer: '表单设计者',
+  recorder: '录入员',
+  viewer: '只读用户',
+};
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  name: string;
+  role: UserRole;
+}
+
+export type FieldType =
+  | 'text'
+  | 'textarea'
+  | 'number'
+  | 'date'
+  | 'datetime'
+  | 'radio'
+  | 'checkbox'
+  | 'select'
+  | 'group'
+  | 'repeatGroup'
+  | 'file'
+  | 'computed'
+  | 'static';
+
+export interface FieldOption {
+  value: string | number | boolean;
+  label: string;
+}
+
+export interface FieldValidators {
+  min?: number;
+  max?: number;
+  minLength?: number;
+  maxLength?: number;
+  regex?: string;
+}
+
+/**
+ * 规则表达式采用 JSON Logic 结构，例如：
+ * { "==": [{ "var": "demographics.sex" }, 2] }
+ */
+export type RuleExpression = unknown;
+
+export interface FieldSchema {
+  /** 字段唯一标识，发布后禁止复用 */
+  key: string;
+  label: string;
+  type: FieldType;
+  required?: boolean;
+  options?: FieldOption[];
+  unit?: string;
+  defaultValue?: unknown;
+  placeholder?: string;
+  help?: string;
+  validators?: FieldValidators;
+  /** 条件显隐 */
+  visibleWhen?: RuleExpression;
+  /** 条件必填 */
+  requiredWhen?: RuleExpression;
+  /** 计算字段表达式 */
+  computed?: RuleExpression;
+  /** 字典编码，选项从字典加载 */
+  dictionary?: string;
+  /** 分组字段的子字段 */
+  fields?: FieldSchema[];
+  /** 归档字段不再渲染，但历史数据仍可读 */
+  archived?: boolean;
+}
+
+export interface SectionSchema {
+  key: string;
+  title: string;
+  description?: string;
+  /** 该模块在哪些阶段出现 */
+  stageScope: StageKey[];
+  /** 可重复分组，如并发症、影像检查 */
+  repeatable?: boolean;
+  fields: FieldSchema[];
+}
+
+export type TemplateStatus = 'draft' | 'published' | 'archived';
+
+export interface TemplateSchema {
+  key: string;
+  name: string;
+  version: number;
+  status: TemplateStatus;
+  description?: string;
+  sections: SectionSchema[];
+}
+
+export type SubmissionStatus = 'draft' | 'submitted';
+
+export interface FlatField {
+  path: string;
+  label: string;
+  type: FieldType;
+  sectionKey: string;
+  sectionTitle: string;
+  unit?: string;
+  options?: FieldOption[];
+  archived?: boolean;
+}
+
+export interface FieldError {
+  path: string;
+  label: string;
+  message: string;
+}

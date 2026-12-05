@@ -1,328 +1,134 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { USER_ROLE_LABELS } from '@crf/shared';
 import { ElMessage } from 'element-plus';
 import { getErrorMessage } from '@/api/http';
-import { useAuthStore } from '@/stores/auth';
+import { listTemplates } from '@/api/templates';
 
-const auth = useAuthStore();
 const router = useRouter();
 const loading = ref(false);
+const templateCount = ref(0);
+const fieldCount = ref(0);
 
-const roleLabel = computed(() =>
-  auth.user ? USER_ROLE_LABELS[auth.user.role] : '',
-);
-
-const navItems = [
-  { label: '概览', active: true },
-  { label: '表单模板', active: false },
-  { label: '受试者', active: false },
-  { label: '数据管理', active: false },
-  { label: 'AI 录入', active: false },
-];
-
-const milestones = [
+const capabilities = [
   {
-    name: 'M1 工程骨架与登录',
-    status: '已完成',
-    detail: 'monorepo、共享类型、JWT 登录闭环',
+    title: '表单设计',
+    description: '可视化配置分组、字段、选项与显示规则，支持字段排序与多阶段归属。',
   },
   {
-    name: 'M2 表单设计器',
-    status: '待开发',
-    detail: '拖拽字段、属性配置、规则配置、预览发布',
+    title: '版本管理',
+    description: '每次发布保留历史版本，后续新增字段不会改变已录入数据。',
   },
   {
-    name: 'M3 数据持久化',
-    status: '待开发',
-    detail: '模板、受试者、提交记录 CRUD 与动态列',
-  },
-  {
-    name: 'M4 规则与权限',
-    status: '待开发',
-    detail: '版本兼容、条件联动、RBAC、导出',
-  },
-  {
-    name: 'M5 AI 与交付',
-    status: '待开发',
-    detail: 'OCR、语音录入、部署、演示材料',
+    title: '重复分组',
+    description: '并发症、检查等场景可按多条记录录入，适配复杂临床表单。',
   },
 ];
 
 onMounted(async () => {
-  if (auth.user) {
-    return;
-  }
   loading.value = true;
   try {
-    await auth.loadProfile();
+    const templates = await listTemplates();
+    templateCount.value = templates.length;
+    fieldCount.value = templates.reduce(
+      (total, item) => total + item.fieldCount,
+      0,
+    );
   } catch (error) {
-    ElMessage.error(getErrorMessage(error, '获取用户信息失败'));
-    auth.logout();
-    await router.replace('/login');
+    ElMessage.error(getErrorMessage(error, '概览数据加载失败'));
   } finally {
     loading.value = false;
   }
 });
 
-async function logout(): Promise<void> {
-  auth.logout();
-  ElMessage.success('已退出登录');
-  await router.replace('/login');
+function goTemplates(): void {
+  void router.push('/templates');
 }
 </script>
 
 <template>
-  <div class="app-shell">
-    <aside class="sidebar">
-      <div class="logo">
-        <span class="logo-mark">C</span>
-        <div>
-          <strong>CRF 平台</strong>
-          <small>临床研究表单</small>
+  <div v-loading="loading" class="home">
+    <section class="hero">
+      <div class="hero-main">
+        <p class="hero-kicker">临床研究表单平台</p>
+        <h1>把纸质 CRF 变成可维护的电子表单</h1>
+        <p class="hero-desc">
+          自定义分组与字段、配置显示规则、按访视阶段采集数据。
+          新增字段不会影响已录入的历史记录。
+        </p>
+        <div class="hero-actions">
+          <el-button type="primary" size="large" @click="goTemplates">
+            管理表单模板
+          </el-button>
+          <el-button size="large" plain @click="goTemplates">
+            查看模板
+          </el-button>
         </div>
       </div>
+      <div class="hero-badge">
+        <span>访视阶段</span>
+        <strong>7</strong>
+        <small>入院至随访</small>
+      </div>
+    </section>
 
-      <nav class="nav">
-        <button
-          v-for="item in navItems"
-          :key="item.label"
-          class="nav-item"
-          :class="{ active: item.active }"
-          :disabled="!item.active"
-          type="button"
+    <section class="stats">
+      <article class="stat-card">
+        <span>表单模板</span>
+        <strong>{{ templateCount }}</strong>
+        <small>已创建模板数量</small>
+      </article>
+      <article class="stat-card">
+        <span>配置字段</span>
+        <strong>{{ fieldCount }}</strong>
+        <small>全部模板字段合计</small>
+      </article>
+      <article class="stat-card">
+        <span>录入记录</span>
+        <strong>0</strong>
+        <small>数据采集功能即将开放</small>
+      </article>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <h3>平台能力</h3>
+        <span>围绕临床研究表单设计</span>
+      </div>
+      <div class="capability-grid">
+        <article
+          v-for="item in capabilities"
+          :key="item.title"
+          class="capability-card"
         >
-          {{ item.label }}
-          <span v-if="!item.active" class="nav-badge">待开发</span>
-        </button>
-      </nav>
+          <h4>{{ item.title }}</h4>
+          <p>{{ item.description }}</p>
+        </article>
+      </div>
+    </section>
 
-      <div class="sidebar-footer">v0.1.0 · M1</div>
-    </aside>
-
-    <div class="main">
-      <header class="topbar">
-        <div>
-          <h2>系统概览</h2>
-          <p>可自定义 CRF 表单录入平台</p>
-        </div>
-        <div class="user-area">
-          <div class="user-info">
-            <strong>{{ auth.user?.name ?? '加载中' }}</strong>
-            <span>{{ roleLabel || auth.user?.email }}</span>
-          </div>
-          <el-button plain size="small" @click="logout">退出登录</el-button>
-        </div>
-      </header>
-
-      <main class="content">
-        <section class="hero">
-          <div>
-            <p class="hero-kicker">当前阶段 · M1</p>
-            <h1>登录闭环已打通</h1>
-            <p class="hero-desc">
-              前后端工程、共享 Schema 类型、MongoDB 连接与 JWT 认证均已就绪，
-              下一步开始表单设计器。
-            </p>
-          </div>
-          <div class="hero-badge">
-            <span>API</span>
-            <strong>ONLINE</strong>
-          </div>
-        </section>
-
-        <section class="stats">
-          <article class="stat-card">
-            <span>表单模板</span>
-            <strong>0</strong>
-            <small>待 M2 接入</small>
-          </article>
-          <article class="stat-card">
-            <span>受试者</span>
-            <strong>0</strong>
-            <small>待 M3 接入</small>
-          </article>
-          <article class="stat-card">
-            <span>提交记录</span>
-            <strong>0</strong>
-            <small>待 M3 接入</small>
-          </article>
-        </section>
-
-        <section class="panel">
-          <div class="panel-header">
-            <h3>里程碑</h3>
-            <span>按模块持续推进</span>
-          </div>
-          <ul class="milestones">
-            <li v-for="item in milestones" :key="item.name">
-              <div>
-                <strong>{{ item.name }}</strong>
-                <p>{{ item.detail }}</p>
-              </div>
-              <el-tag
-                :type="item.status === '已完成' ? 'success' : 'info'"
-                effect="light"
-              >
-                {{ item.status }}
-              </el-tag>
-            </li>
-          </ul>
-        </section>
-      </main>
-    </div>
+    <section class="panel quick-panel">
+      <div>
+        <h3>从模板开始</h3>
+        <p>创建模板、配置字段，然后按访视阶段录入受试者数据。</p>
+      </div>
+      <el-button type="primary" @click="goTemplates">新建模板</el-button>
+    </section>
   </div>
 </template>
 
 <style scoped>
-.app-shell {
-  display: flex;
-  min-height: 100vh;
-}
-
-.sidebar {
-  display: flex;
-  flex-direction: column;
-  width: 232px;
-  flex-shrink: 0;
-  padding: 24px 18px;
-  color: #dbe7f7;
-  background: #0f2a52;
-}
-
-.logo {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  padding: 4px 6px 26px;
-}
-
-.logo-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  color: #0f2a52;
-  font-weight: 800;
-  background: #eaf2ff;
-}
-
-.logo strong {
-  display: block;
-  font-size: 16px;
-}
-
-.logo small {
-  color: rgba(219, 231, 247, 0.6);
-  font-size: 12px;
-}
-
-.nav {
-  display: grid;
-  gap: 6px;
-}
-
-.nav-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 11px 14px;
-  border: 0;
-  border-radius: 10px;
-  color: rgba(219, 231, 247, 0.75);
-  font-size: 14px;
-  text-align: left;
-  background: transparent;
-  cursor: pointer;
-}
-
-.nav-item.active {
-  color: #ffffff;
-  background: rgba(96, 165, 250, 0.22);
-}
-
-.nav-item:disabled {
-  cursor: not-allowed;
-  opacity: 0.65;
-}
-
-.nav-badge {
-  font-size: 11px;
-  color: rgba(219, 231, 247, 0.5);
-}
-
-.sidebar-footer {
-  margin-top: auto;
-  padding: 0 6px;
-  color: rgba(219, 231, 247, 0.4);
-  font-size: 12px;
-}
-
-.main {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-width: 0;
-}
-
-.topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-  padding: 20px 32px;
-  border-bottom: 1px solid #e6edf6;
-  background: #ffffff;
-}
-
-.topbar h2 {
-  margin: 0 0 4px;
-  font-size: 20px;
-  color: #10233f;
-}
-
-.topbar p {
-  margin: 0;
-  color: #8a99ad;
-  font-size: 13px;
-}
-
-.user-area {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-}
-
-.user-info {
-  text-align: right;
-}
-
-.user-info strong {
-  display: block;
-  font-size: 14px;
-  color: #1f2d3d;
-}
-
-.user-info span {
-  color: #8a99ad;
-  font-size: 12px;
-}
-
-.content {
+.home {
   display: grid;
   gap: 20px;
-  padding: 28px 32px 40px;
 }
 
 .hero {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 24px;
-  padding: 32px;
+  gap: 28px;
+  padding: 34px;
   border-radius: 20px;
   color: #eaf2ff;
   background:
@@ -338,37 +144,46 @@ async function logout(): Promise<void> {
 }
 
 .hero h1 {
-  margin: 0 0 12px;
+  margin: 0 0 14px;
   font-size: 28px;
+  line-height: 1.35;
 }
 
 .hero-desc {
-  max-width: 620px;
+  max-width: 640px;
   margin: 0;
   color: rgba(234, 242, 255, 0.78);
   font-size: 14px;
   line-height: 1.8;
 }
 
+.hero-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 22px;
+}
+
 .hero-badge {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  padding: 18px 22px;
+  gap: 4px;
+  min-width: 120px;
+  padding: 20px 24px;
   border: 1px solid rgba(234, 242, 255, 0.2);
   border-radius: 16px;
   background: rgba(255, 255, 255, 0.08);
 }
 
-.hero-badge span {
-  font-size: 12px;
-  color: rgba(234, 242, 255, 0.65);
+.hero-badge span,
+.hero-badge small {
+  color: rgba(234, 242, 255, 0.62);
+  font-size: 11px;
 }
 
 .hero-badge strong {
-  font-size: 16px;
-  color: #7ee2b8;
+  font-size: 32px;
+  color: #ffffff;
 }
 
 .stats {
@@ -426,54 +241,63 @@ async function logout(): Promise<void> {
   font-size: 12px;
 }
 
-.milestones {
+.capability-grid {
   display: grid;
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
 }
 
-.milestones li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 14px 16px;
+.capability-card {
+  padding: 18px;
   border: 1px solid #eef3fa;
-  border-radius: 12px;
+  border-radius: 14px;
   background: #fbfdff;
 }
 
-.milestones strong {
+.capability-card h4 {
+  margin: 0 0 8px;
+  color: #10233f;
   font-size: 14px;
-  color: #1f2d3d;
 }
 
-.milestones p {
-  margin: 4px 0 0;
-  color: #8a99ad;
+.capability-card p {
+  margin: 0;
+  color: #6b7c93;
   font-size: 12px;
+  line-height: 1.7;
+}
+
+.quick-panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.quick-panel h3 {
+  margin: 0 0 6px;
+  color: #10233f;
+  font-size: 16px;
+}
+
+.quick-panel p {
+  margin: 0;
+  color: #8a99ad;
+  font-size: 13px;
 }
 
 @media (max-width: 900px) {
-  .sidebar {
-    display: none;
+  .hero {
+    flex-direction: column;
+    align-items: flex-start;
   }
 
-  .content {
-    padding: 20px;
-  }
-
-  .topbar {
-    padding: 16px 20px;
-  }
-
-  .stats {
+  .stats,
+  .capability-grid {
     grid-template-columns: 1fr;
   }
 
-  .hero {
+  .quick-panel {
     flex-direction: column;
     align-items: flex-start;
   }

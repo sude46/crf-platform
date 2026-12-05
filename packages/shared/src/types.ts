@@ -210,3 +210,82 @@ export interface QualityFlag {
   level: 'info' | 'warning' | 'danger';
   message: string;
 }
+
+export type AuditAction =
+  | 'subject.create'
+  | 'subject.update'
+  | 'subject.delete'
+  | 'submission.create'
+  | 'submission.update'
+  | 'submission.submit'
+  | 'submission.reopen'
+  | 'query.create'
+  | 'query.resolve'
+  | 'query.reopen'
+  | 'study.create'
+  | 'study.update'
+  | 'study.delete'
+  | 'template.create'
+  | 'template.update'
+  | 'template.publish';
+
+export type AuditEntityType =
+  | 'subject'
+  | 'submission'
+  | 'query'
+  | 'study'
+  | 'template';
+
+export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
+  'subject.create': '创建受试者',
+  'subject.update': '更新受试者',
+  'subject.delete': '删除受试者',
+  'submission.create': '保存录入草稿',
+  'submission.update': '修改录入草稿',
+  'submission.submit': '提交阶段数据',
+  'submission.reopen': '撤回提交',
+  'query.create': '发起数据质疑',
+  'query.resolve': '解决数据质疑',
+  'query.reopen': '重新打开质疑',
+  'study.create': '创建研究项目',
+  'study.update': '更新研究项目',
+  'study.delete': '删除研究项目',
+  'template.create': '创建表单模板',
+  'template.update': '保存模板草稿',
+  'template.publish': '发布模板版本',
+};
+
+export interface AuditLogItem {
+  id: string;
+  action: AuditAction;
+  entityType: AuditEntityType;
+  entityId: string;
+  subjectId: string;
+  subjectNo: string;
+  stage: string;
+  fieldPath: string;
+  fieldLabel: string;
+  oldValue: string;
+  newValue: string;
+  reason: string;
+  operatorId: string;
+  operatorName: string;
+  operatorRole: string;
+  createdAt: string | null;
+}
+
+export interface PaginatedAuditLogs {
+  items: AuditLogItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface AuditLogListParams {
+  subjectId?: string;
+  stage?: string;
+  action?: AuditAction;
+  entityType?: AuditEntityType;
+  page?: number;
+  pageSize?: number;
+}

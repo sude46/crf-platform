@@ -3,9 +3,13 @@ const base = (process.env.SEED_BASE_URL ?? 'http://localhost:8080').replace(
   '',
 );
 const email = process.env.SEED_EMAIL ?? 'admin@crf.local';
-const password = process.env.SEED_PASSWORD ?? 'Admin@123456';
-const signaturePassword =
-  process.env.SEED_SIGNATURE_PASSWORD ?? password;
+const password = process.env.SEED_PASSWORD;
+const signaturePassword = process.env.SEED_SIGNATURE_PASSWORD ?? password;
+
+if (!password) {
+  console.error('请设置 SEED_PASSWORD 环境变量（管理员登录密码）');
+  process.exit(2);
+}
 const targetCount = Number(process.env.SEED_COUNT ?? 10);
 
 const subjects = [

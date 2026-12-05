@@ -19,7 +19,7 @@ import {
 } from '@crf/shared';
 import { ArrowLeft } from '@element-plus/icons-vue';
 import { getErrorMessage } from '@/api/http';
-import { listAuditLogs } from '@/api/audit';
+import { downloadAuditCsv, listAuditLogs } from '@/api/audit';
 import { getSubject, type SubjectDetail } from '@/api/subjects';
 import { getTemplateVersion } from '@/api/templates';
 import {
@@ -40,6 +40,7 @@ const subject = ref<SubjectDetail | null>(null);
 const sections = ref<SectionSchema[]>([]);
 const auditLogs = ref<AuditLogItem[]>([]);
 const auditLoading = ref(false);
+const auditExporting = ref(false);
 
 const statusTypes: Record<SubjectStatus, 'info' | 'success' | 'warning' | 'danger'> = {
   screening: 'info',
@@ -279,6 +280,24 @@ async function load(): Promise<void> {
 
 function stageLabel(stage: string): string {
   return (STAGE_LABELS as Record<string, string>)[stage] ?? stage;
+}
+
+async function exportAudit(): Promise<void> {
+  auditExporting.value = true;
+  try {
+    const blob = await downloadAuditCsv({ subjectId });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${subject.value?.subjectNo || 'subject'}-audit-trail.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+    ElMessage.success('稽查轨迹已导出');
+  } catch (error) {
+    ElMessage.error(getErrorMessage(error, '导出稽查轨迹失败'));
+  } finally {
+    auditExporting.value = false;
+  }
 }
 
 onMounted(load);
@@ -551,7 +570,17 @@ onMounted(load);
       <section v-if="can('audit:read')" v-loading="auditLoading" class="panel">
         <header class="panel-header">
           <h3>操作记录</h3>
-          <span class="muted">字段级变更留痕，最近 {{ auditLogs.length }} 条</span>
+          <div class="audit-header-actions">
+            <span class="muted">字段级变更留痕，最近 {{ auditLogs.length }} 条</span>
+            <el-button
+              size="small"
+              plain
+              :loading="auditExporting"
+              @click="exportAudit"
+            >
+              导出稽查轨迹
+            </el-button>
+          </div>
         </header>
 
         <ul v-if="auditLogs.length > 0" class="audit-list">
@@ -949,6 +978,12 @@ onMounted(load);
   margin: 0;
   padding: 6px 0;
   list-style: none;
+}
+
+.audit-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
 .audit-item {

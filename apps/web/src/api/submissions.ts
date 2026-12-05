@@ -21,6 +21,8 @@ export interface SubmissionDetail {
   lastReopenReason: string;
   lastReopenByName: string;
   lastReopenedAt: string | null;
+  signedByName: string;
+  signedAt: string | null;
 }
 
 export interface PaginatedSubmissions {
@@ -92,9 +94,13 @@ export async function updateSubmission(
   return result;
 }
 
-export async function submitSubmission(id: string): Promise<SubmissionDetail> {
+export async function submitSubmission(
+  id: string,
+  password: string,
+): Promise<SubmissionDetail> {
   const { data } = await http.post<SubmissionDetail>(
     `/submissions/${id}/submit`,
+    { password },
   );
   return data;
 }

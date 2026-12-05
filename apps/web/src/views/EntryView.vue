@@ -131,16 +131,21 @@ async function submit(): Promise<void> {
     return;
   }
 
+  let password = '';
   try {
-    await ElMessageBox.confirm(
-      '提交后该阶段数据将锁定，如需修改需要先撤回。确认提交？',
-      '提交阶段数据',
+    const result = await ElMessageBox.prompt(
+      '提交后该阶段数据将锁定。请输入登录密码完成电子签名，签名人与时间会写入稽查轨迹。',
+      '电子签名确认',
       {
-        type: 'warning',
-        confirmButtonText: '提交',
+        confirmButtonText: '签名并提交',
         cancelButtonText: '取消',
+        inputType: 'password',
+        inputPlaceholder: '请输入登录密码',
+        inputValidator: (value) =>
+          Boolean(value && value.length >= 6) || '请输入登录密码',
       },
     );
+    password = result.value;
   } catch {
     return;
   }
@@ -152,10 +157,10 @@ async function submit(): Promise<void> {
       stage,
       data: data.value,
     });
-    const submitted = await submitSubmission(saved.id);
+    const submitted = await submitSubmission(saved.id, password);
     submission.value = submitted;
     errors.value = [];
-    ElMessage.success('阶段数据已提交');
+    ElMessage.success('阶段数据已提交并完成电子签名');
   } catch (error) {
     ElMessage.error(getErrorMessage(error, '提交失败'));
   } finally {
@@ -258,6 +263,10 @@ onMounted(() => {
       <span v-if="readonly && submission?.submittedAt" class="divider">|</span>
       <span v-if="readonly && submission?.submittedAt">
         提交时间：{{ formatDate(submission.submittedAt) }}
+      </span>
+      <span v-if="submitted && submission?.signedByName" class="divider">|</span>
+      <span v-if="submitted && submission?.signedByName">
+        电子签名：{{ submission.signedByName }} · {{ formatDate(submission.signedAt) }}
       </span>
     </div>
 

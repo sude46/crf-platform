@@ -9,22 +9,31 @@ import {
   Files,
   FolderOpened,
   User,
+  UserFilled,
 } from '@element-plus/icons-vue';
 import { USER_ROLE_LABELS } from '@crf/shared';
 import { getErrorMessage } from '@/api/http';
+import { usePermission } from '@/composables/usePermission';
 import { useAuthStore } from '@/stores/auth';
 
 const route = useRoute();
 const router = useRouter();
 const auth = useAuthStore();
+const { can } = usePermission();
 
-const navItems = [
+const baseNavItems = [
   { label: '概览', to: '/', icon: DataBoard },
   { label: '研究项目', to: '/studies', icon: FolderOpened },
   { label: '受试者', to: '/subjects', icon: User },
   { label: '数据管理', to: '/data', icon: Files },
   { label: '表单模板', to: '/templates', icon: Document },
 ];
+
+const navItems = computed(() =>
+  can('user:read')
+    ? [...baseNavItems, { label: '用户与权限', to: '/users', icon: UserFilled }]
+    : baseNavItems,
+);
 
 const pageTitle = computed(() => (route.meta.title as string) ?? '临床研究表单');
 const pageSubtitle = computed(() => (route.meta.subtitle as string) ?? '');

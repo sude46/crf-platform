@@ -10,6 +10,7 @@ import SubjectDetailView from '@/views/SubjectDetailView.vue';
 import SubjectsView from '@/views/SubjectsView.vue';
 import StudiesView from '@/views/StudiesView.vue';
 import TemplatesView from '@/views/TemplatesView.vue';
+import UsersView from '@/views/UsersView.vue';
 import { useAuthStore } from '@/stores/auth';
 
 const router = createRouter({
@@ -66,6 +67,12 @@ const router = createRouter({
           name: 'templates',
           component: TemplatesView,
           meta: { title: '表单模板', subtitle: '配置字段并发布表单版本' },
+        },
+        {
+          path: 'users',
+          name: 'users',
+          component: UsersView,
+          meta: { title: '用户与权限', subtitle: '维护账号、角色与启用状态' },
         },
       ],
     },

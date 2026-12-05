@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { Subject, SubjectSchema } from '../subjects/subject.schema';
+import { StudiesModule } from '../studies/studies.module';
 import {
   AdverseEvent,
   AdverseEventSchema,
@@ -14,6 +15,7 @@ import { AdverseEventsService } from './adverse-events.service';
       { name: AdverseEvent.name, schema: AdverseEventSchema },
       { name: Subject.name, schema: SubjectSchema },
     ]),
+    StudiesModule,
   ],
   controllers: [AdverseEventsController],
   providers: [AdverseEventsService],

@@ -46,6 +46,21 @@ export class Study {
   @Prop({ type: [String], default: [] })
   exclusionCriteria: string[];
 
+  @Prop({ default: false, index: true })
+  dataLocked: boolean;
+
+  @Prop({ default: '' })
+  lockReason: string;
+
+  @Prop({ type: Date, default: null })
+  lockedAt: Date | null;
+
+  @Prop({ default: '' })
+  lockedBy: string;
+
+  @Prop({ default: '' })
+  lockedByName: string;
+
   @Prop({ default: '' })
   createdBy: string;
 

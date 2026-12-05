@@ -5,6 +5,7 @@ import {
   SubmissionSchema,
 } from '../submissions/submission.schema';
 import { Subject, SubjectSchema } from '../subjects/subject.schema';
+import { StudiesModule } from '../studies/studies.module';
 import { DataQuery, DataQuerySchema } from './data-query.schema';
 import { DataQueriesController } from './data-queries.controller';
 import { DataQueriesService } from './data-queries.service';
@@ -16,6 +17,7 @@ import { DataQueriesService } from './data-queries.service';
       { name: Subject.name, schema: SubjectSchema },
       { name: Submission.name, schema: SubmissionSchema },
     ]),
+    StudiesModule,
   ],
   controllers: [DataQueriesController],
   providers: [DataQueriesService],

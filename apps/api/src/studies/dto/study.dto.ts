@@ -81,6 +81,22 @@ export class CreateStudyDto {
   exclusionCriteria?: string[];
 }
 
+export class LockStudyDto {
+  @ApiProperty({ description: '锁定原因' })
+  @IsString()
+  @MinLength(1, { message: '请填写锁定原因' })
+  @MaxLength(500)
+  reason: string;
+}
+
+export class UnlockStudyDto {
+  @ApiPropertyOptional({ description: '解锁原因' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  reason?: string;
+}
+
 export class UpdateStudyDto {
   @ApiPropertyOptional()
   @IsOptional()

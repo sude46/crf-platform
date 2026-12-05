@@ -23,6 +23,7 @@ import {
   type AuditFieldChange,
 } from '../audit/audit.service';
 import { Subject, SubjectDocument } from '../subjects/subject.schema';
+import { StudiesService } from '../studies/studies.service';
 import { TemplatesService } from '../templates/templates.service';
 import { UsersService } from '../users/users.service';
 import {
@@ -74,6 +75,8 @@ export interface EntryResult {
   };
   submission: SubmissionDetail | null;
   sections: SectionSchema[];
+  studyLocked: boolean;
+  studyLockReason: string;
 }
 
 function toIso(value: Date | null | undefined): string | null {
@@ -122,6 +125,7 @@ export class SubmissionsService {
     @InjectModel(Subject.name)
     private readonly subjectModel: Model<Subject>,
     private readonly templatesService: TemplatesService,
+    private readonly studiesService: StudiesService,
     private readonly auditService: AuditService,
     private readonly usersService: UsersService,
   ) {}
@@ -294,6 +298,11 @@ export class SubmissionsService {
     const submission = await this.submissionModel
       .findOne({ subjectId: query.subjectId, stage: query.stage })
       .exec();
+    const study = subject.studyId
+      ? await this.studiesService
+          .findDocument(subject.studyId)
+          .catch(() => null)
+      : null;
 
     return {
       subject: {
@@ -308,6 +317,8 @@ export class SubmissionsService {
         ? this.toDetail(submission, subject)
         : null,
       sections,
+      studyLocked: Boolean(study?.dataLocked),
+      studyLockReason: study?.lockReason ?? '',
     };
   }
 
@@ -317,6 +328,7 @@ export class SubmissionsService {
     if (!subject) {
       throw new NotFoundException('受试者不存在');
     }
+    await this.studiesService.assertUnlocked(subject.studyId);
     const sections = await this.resolveSections(
       subject.templateId,
       subject.templateVersion,
@@ -382,6 +394,10 @@ export class SubmissionsService {
     user: AuthUser,
   ): Promise<SubmissionDetail> {
     const submission = await this.findDocument(id);
+    const subject = await this.subjectModel
+      .findById(submission.subjectId)
+      .exec();
+    await this.studiesService.assertUnlocked(subject?.studyId ?? '');
     if (submission.status === 'submitted') {
       throw new BadRequestException('该阶段已提交，如需修改请先撤回');
     }
@@ -395,9 +411,6 @@ export class SubmissionsService {
     submission.data = dto.data;
     submission.updatedBy = user.id;
     await submission.save();
-    const subject = await this.subjectModel
-      .findById(submission.subjectId)
-      .exec();
     await this.auditService.record(
       {
         action: 'submission.update',
@@ -422,6 +435,7 @@ export class SubmissionsService {
     const subject = await this.subjectModel
       .findById(submission.subjectId)
       .exec();
+    await this.studiesService.assertUnlocked(subject?.studyId ?? '');
     if (submission.status === 'submitted') {
       return this.toDetail(submission, subject ?? undefined);
     }
@@ -477,6 +491,10 @@ export class SubmissionsService {
     user: AuthUser,
   ): Promise<SubmissionDetail> {
     const submission = await this.findDocument(id);
+    const subject = await this.subjectModel
+      .findById(submission.subjectId)
+      .exec();
+    await this.studiesService.assertUnlocked(subject?.studyId ?? '');
     if (submission.status !== 'submitted') {
       throw new BadRequestException('该阶段尚未提交，无需撤回');
     }
@@ -494,9 +512,6 @@ export class SubmissionsService {
     submission.signatureMeaning = '';
     await submission.save();
 
-    const subject = await this.subjectModel
-      .findById(submission.subjectId)
-      .exec();
     await this.auditService.record(
       {
         action: 'submission.reopen',

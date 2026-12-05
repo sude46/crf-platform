@@ -18,6 +18,7 @@ import {
   type AuditFieldChange,
 } from '../audit/audit.service';
 import { Subject } from '../subjects/subject.schema';
+import { StudiesService } from '../studies/studies.service';
 import {
   CreateAdverseEventDto,
   UpdateAdverseEventDto,
@@ -41,6 +42,7 @@ export class AdverseEventsService {
     private readonly aeModel: Model<AdverseEvent>,
     @InjectModel(Subject.name)
     private readonly subjectModel: Model<Subject>,
+    private readonly studiesService: StudiesService,
     private readonly auditService: AuditService,
   ) {}
 
@@ -95,6 +97,7 @@ export class AdverseEventsService {
     if (!subject) {
       throw new NotFoundException('受试者不存在');
     }
+    await this.studiesService.assertUnlocked(subject.studyId ?? '');
     const created = await this.aeModel.create({
       subjectId: dto.subjectId,
       subjectNo: subject.subjectNo,
@@ -147,6 +150,7 @@ export class AdverseEventsService {
     user: AuthUser,
   ): Promise<AdverseEventItem> {
     const document = await this.findDocument(id);
+    await this.studiesService.assertUnlocked(document.studyId);
     const before = {
       term: document.term,
       startDate: document.startDate,
@@ -252,6 +256,7 @@ export class AdverseEventsService {
 
   async remove(id: string, user: AuthUser): Promise<void> {
     const document = await this.findDocument(id);
+    await this.studiesService.assertUnlocked(document.studyId);
     await this.auditService.record(
       {
         action: 'ae.delete',

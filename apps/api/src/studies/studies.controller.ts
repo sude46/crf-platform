@@ -14,7 +14,12 @@ import { CurrentUser } from '../auth/current-user.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RequirePermissions } from '../auth/permissions.decorator';
 import { PermissionsGuard } from '../auth/permissions.guard';
-import { CreateStudyDto, UpdateStudyDto } from './dto/study.dto';
+import {
+  CreateStudyDto,
+  LockStudyDto,
+  UnlockStudyDto,
+  UpdateStudyDto,
+} from './dto/study.dto';
 import {
   StudiesService,
   type StudyDetail,
@@ -59,6 +64,28 @@ export class StudiesController {
     @CurrentUser() user: AuthUser,
   ): Promise<StudyDetail> {
     return this.studiesService.update(id, dto, user);
+  }
+
+  @Post(':id/lock')
+  @RequirePermissions('study:write')
+  @ApiOperation({ summary: '锁定项目数据' })
+  lock(
+    @Param('id') id: string,
+    @Body() dto: LockStudyDto,
+    @CurrentUser() user: AuthUser,
+  ): Promise<StudyDetail> {
+    return this.studiesService.setLocked(id, true, dto.reason, user);
+  }
+
+  @Post(':id/unlock')
+  @RequirePermissions('study:write')
+  @ApiOperation({ summary: '解锁项目数据' })
+  unlock(
+    @Param('id') id: string,
+    @Body() dto: UnlockStudyDto,
+    @CurrentUser() user: AuthUser,
+  ): Promise<StudyDetail> {
+    return this.studiesService.setLocked(id, false, dto.reason ?? '', user);
   }
 
   @Delete(':id')

@@ -80,6 +80,8 @@ export interface SubjectDetail extends SubjectSummary {
   qualityFlags: QualityFlag[];
   queries: DataQueryItem[];
   openQueryCount: number;
+  studyLocked: boolean;
+  studyLockReason: string;
 }
 
 export interface PaginatedSubjects {
@@ -311,6 +313,7 @@ export class SubjectsService {
       if (!study) {
         throw new BadRequestException('研究项目不存在');
       }
+      await this.studiesService.assertUnlocked(study._id.toString());
     }
 
     const screeningDate = dto.screeningDate ?? '';
@@ -557,6 +560,8 @@ export class SubjectsService {
       qualityFlags,
       queries,
       openQueryCount: queries.filter((item) => item.status === 'open').length,
+      studyLocked: Boolean(study?.dataLocked),
+      studyLockReason: study?.lockReason ?? '',
     };
   }
 
@@ -570,6 +575,7 @@ export class SubjectsService {
     user: AuthUser,
   ): Promise<SubjectDetail> {
     const subject = await this.findDocument(id);
+    await this.studiesService.assertUnlocked(subject.studyId);
     const previousStudyId = subject.studyId;
     const before = {
       name: subject.name,
@@ -620,6 +626,7 @@ export class SubjectsService {
         studyChanged = study._id.toString() !== previousStudyId;
         subject.studyId = study._id.toString();
         subject.studyName = study.name;
+        await this.studiesService.assertUnlocked(subject.studyId);
       }
     } else if (dto.criteriaResults !== undefined && subject.studyId) {
       study = await this.studiesService
@@ -691,6 +698,7 @@ export class SubjectsService {
 
   async remove(id: string, user: AuthUser): Promise<void> {
     const subject = await this.findDocument(id);
+    await this.studiesService.assertUnlocked(subject.studyId);
     await this.auditService.record(
       {
         action: 'subject.delete',

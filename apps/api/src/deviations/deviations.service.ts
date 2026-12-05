@@ -16,6 +16,7 @@ import {
   type AuditFieldChange,
 } from '../audit/audit.service';
 import { Subject } from '../subjects/subject.schema';
+import { StudiesService } from '../studies/studies.service';
 import {
   CreateDeviationDto,
   ResolveDeviationDto,
@@ -37,6 +38,7 @@ export class DeviationsService {
     private readonly deviationModel: Model<Deviation>,
     @InjectModel(Subject.name)
     private readonly subjectModel: Model<Subject>,
+    private readonly studiesService: StudiesService,
     private readonly auditService: AuditService,
   ) {}
 
@@ -86,6 +88,7 @@ export class DeviationsService {
     if (!subject) {
       throw new NotFoundException('受试者不存在');
     }
+    await this.studiesService.assertUnlocked(subject.studyId ?? '');
     const created = await this.deviationModel.create({
       subjectId: dto.subjectId,
       subjectNo: subject.subjectNo,
@@ -137,6 +140,7 @@ export class DeviationsService {
     user: AuthUser,
   ): Promise<DeviationItem> {
     const document = await this.findDocument(id);
+    await this.studiesService.assertUnlocked(document.studyId);
     const before = {
       type: document.type,
       occurredAt: document.occurredAt,
@@ -201,6 +205,7 @@ export class DeviationsService {
     user: AuthUser,
   ): Promise<DeviationItem> {
     const document = await this.findDocument(id);
+    await this.studiesService.assertUnlocked(document.studyId);
     if (document.status === 'handled') {
       throw new BadRequestException('该方案偏离已处理');
     }
@@ -240,6 +245,7 @@ export class DeviationsService {
 
   async remove(id: string, user: AuthUser): Promise<void> {
     const document = await this.findDocument(id);
+    await this.studiesService.assertUnlocked(document.studyId);
     await this.auditService.record(
       {
         action: 'deviation.delete',

@@ -29,6 +29,10 @@ export interface StudySummary {
   followUpDays: number[];
   inclusionCriteria: string[];
   exclusionCriteria: string[];
+  dataLocked: boolean;
+  lockReason: string;
+  lockedAt: string | null;
+  lockedByName: string;
   subjectCount: number;
   createdAt: string | null;
   updatedAt: string | null;
@@ -83,6 +87,10 @@ export class StudiesService {
       followUpDays: document.followUpDays ?? DEFAULT_FOLLOW_UP_DAYS,
       inclusionCriteria: document.inclusionCriteria ?? [],
       exclusionCriteria: document.exclusionCriteria ?? [],
+      dataLocked: Boolean(document.dataLocked),
+      lockReason: document.lockReason ?? '',
+      lockedAt: toIso(document.lockedAt),
+      lockedByName: document.lockedByName ?? '',
       subjectCount,
       createdAt: toIso(timestamps.createdAt),
       updatedAt: toIso(timestamps.updatedAt),
@@ -283,6 +291,67 @@ export class StudiesService {
 
     const counts = await this.countSubjects([id]);
     return this.toSummary(document, counts.get(id) ?? 0);
+  }
+
+  async setLocked(
+    id: string,
+    locked: boolean,
+    reason: string,
+    user: AuthUser,
+  ): Promise<StudyDetail> {
+    const document = await this.findDocument(id);
+    if (Boolean(document.dataLocked) === locked) {
+      throw new BadRequestException(
+        locked ? '该研究项目已锁定' : '该研究项目未锁定',
+      );
+    }
+    const trimmed = reason.trim();
+    if (locked && !trimmed) {
+      throw new BadRequestException('请填写锁定原因');
+    }
+    document.dataLocked = locked;
+    document.lockReason = trimmed;
+    document.lockedAt = locked ? new Date() : null;
+    document.lockedBy = locked ? user.id : '';
+    document.lockedByName = locked ? user.name : '';
+    document.updatedBy = user.id;
+    await document.save();
+
+    await this.auditService.record(
+      {
+        action: locked ? 'study.lock' : 'study.unlock',
+        entityType: 'study',
+        entityId: document._id.toString(),
+        reason: trimmed,
+        operator: user,
+      },
+      [
+        {
+          path: 'dataLocked',
+          label: '数据锁定',
+          oldValue: locked ? '未锁定' : '已锁定',
+          newValue: locked ? '已锁定' : '未锁定',
+        },
+      ],
+    );
+
+    const counts = await this.countSubjects([id]);
+    return this.toSummary(document, counts.get(id) ?? 0);
+  }
+
+  /** 项目数据锁定后禁止任何写操作，由各业务服务在写入前调用。 */
+  async assertUnlocked(studyId: string): Promise<void> {
+    if (!studyId || !Types.ObjectId.isValid(studyId)) {
+      return;
+    }
+    const study = await this.studyModel
+      .findById(studyId)
+      .select('dataLocked')
+      .lean()
+      .exec();
+    if (study?.dataLocked) {
+      throw new BadRequestException('研究项目数据已锁定，请先解锁后再操作');
+    }
   }
 
   async remove(id: string, user: AuthUser): Promise<void> {

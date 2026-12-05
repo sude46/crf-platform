@@ -6,6 +6,7 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { AuditService } from '../audit/audit.service';
+import { StudiesService } from '../studies/studies.service';
 import { Submission } from '../submissions/submission.schema';
 import { Subject } from '../subjects/subject.schema';
 import {
@@ -52,20 +53,25 @@ export class DataQueriesService {
     private readonly subjectModel: Model<Subject>,
     @InjectModel(Submission.name)
     private readonly submissionModel: Model<Submission>,
+    private readonly studiesService: StudiesService,
     private readonly auditService: AuditService,
   ) {}
 
   private async findSubject(
     subjectId: string,
-  ): Promise<{ subjectNo: string; name: string } | null> {
+  ): Promise<{ subjectNo: string; name: string; studyId: string } | null> {
     const subject = await this.subjectModel
       .findById(subjectId)
-      .select('subjectNo name')
+      .select('subjectNo name studyId')
       .exec();
     if (!subject) {
       return null;
     }
-    return { subjectNo: subject.subjectNo, name: subject.name };
+    return {
+      subjectNo: subject.subjectNo,
+      name: subject.name,
+      studyId: subject.studyId ?? '',
+    };
   }
 
   private toItem(
@@ -150,6 +156,7 @@ export class DataQueriesService {
     if (!subject) {
       throw new NotFoundException('受试者不存在');
     }
+    await this.studiesService.assertUnlocked(subject.studyId ?? '');
     const submission = await this.submissionModel
       .findOne({ subjectId: dto.subjectId, stage: dto.stage })
       .select('_id')
@@ -198,6 +205,8 @@ export class DataQueriesService {
     user: AuthUser,
   ): Promise<DataQueryItem> {
     const document = await this.findDocument(id);
+    const subject = await this.findSubject(document.subjectId);
+    await this.studiesService.assertUnlocked(subject?.studyId ?? '');
     if (document.status === 'resolved') {
       throw new BadRequestException('该质疑已处理');
     }
@@ -207,7 +216,6 @@ export class DataQueriesService {
     document.resolvedBy = user.id;
     document.resolvedByName = user.name;
     await document.save();
-    const subject = await this.findSubject(document.subjectId);
     await this.auditService.record(
       {
         action: 'query.resolve',
@@ -238,13 +246,14 @@ export class DataQueriesService {
 
   async reopen(id: string, user: AuthUser): Promise<DataQueryItem> {
     const document = await this.findDocument(id);
+    const subject = await this.findSubject(document.subjectId);
+    await this.studiesService.assertUnlocked(subject?.studyId ?? '');
     document.status = 'open';
     document.resolution = '';
     document.resolvedAt = null;
     document.resolvedBy = '';
     document.resolvedByName = '';
     await document.save();
-    const subject = await this.findSubject(document.subjectId);
     await this.auditService.record(
       {
         action: 'query.reopen',

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { isFieldVisible, type FieldSchema } from '@crf/shared';
+import FieldAssist from './FieldAssist.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -29,22 +30,31 @@ const value = computed<any>({
     class="dynamic-field"
     :class="{ 'is-wide': field.type === 'textarea' }"
   >
-    <el-input
-      v-if="field.type === 'text'"
-      v-model="value"
-      :placeholder="field.placeholder || `请输入${field.label}`"
-      :disabled="disabled"
-      clearable
-    />
-
-    <el-input
-      v-else-if="field.type === 'textarea'"
-      v-model="value"
-      type="textarea"
-      :rows="3"
-      :placeholder="field.placeholder || `请输入${field.label}`"
-      :disabled="disabled"
-    />
+    <div
+      v-if="field.type === 'text' || field.type === 'textarea'"
+      class="text-field"
+    >
+      <el-input
+        v-if="field.type === 'text'"
+        v-model="value"
+        :placeholder="field.placeholder || `请输入${field.label}`"
+        :disabled="disabled"
+        clearable
+      />
+      <el-input
+        v-else
+        v-model="value"
+        type="textarea"
+        :rows="3"
+        :placeholder="field.placeholder || `请输入${field.label}`"
+        :disabled="disabled"
+      />
+      <FieldAssist
+        v-model="value"
+        :disabled="disabled"
+        :label="field.label"
+      />
+    </div>
 
     <div v-else-if="field.type === 'number'" class="with-unit">
       <el-input-number
@@ -126,6 +136,10 @@ const value = computed<any>({
 
 .dynamic-field.is-wide {
   grid-column: 1 / -1;
+}
+
+.text-field {
+  width: 100%;
 }
 
 .full-width {

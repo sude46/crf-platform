@@ -12,12 +12,17 @@ export function validateEnv(
     throw new Error('JWT_SECRET 未配置');
   }
   // 生产环境必须使用高强度密钥，拒绝示例默认值。
-  if (isProduction && (secret.length < 32 || secret.includes('dev-only'))) {
+  if (
+    isProduction &&
+    (secret.length < 32 ||
+      secret.includes('dev-only') ||
+      secret.includes('replace-with'))
+  ) {
     throw new Error(
       '生产环境 JWT_SECRET 强度不足：至少 32 个字符，且不能使用示例默认值',
     );
   }
-  if (!isProduction && secret.includes('dev-only')) {
+  if (!isProduction && (secret.includes('dev-only') || secret.includes('replace-with'))) {
     console.warn(
       '[安全提示] 当前使用开发默认 JWT_SECRET，仅限本地调试；生产部署必须设置独立密钥。',
     );

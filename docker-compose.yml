@@ -7,7 +7,7 @@ services:
     # 仅容器网络内访问，不对外暴露 27017
     environment:
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER:-crf}
-      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:-replace-with-strong-mongo-password}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:?set MONGO_PASSWORD in .env}
     volumes:
       - mongo_data:/data/db
     healthcheck:
@@ -32,9 +32,8 @@ services:
     environment:
       PORT: 3000
       NODE_ENV: production
-      MONGODB_URI: mongodb://${MONGO_USER:-crf}:${MONGO_PASSWORD:-replace-with-strong-mongo-password}@mongo:27017/crf_platform?authSource=admin
-      # 本地容器部署默认值仅供内网使用，共享部署请通过环境变量覆盖
-      JWT_SECRET: ${JWT_SECRET:-replace-with-at-least-32-random-characters}
+      MONGODB_URI: mongodb://${MONGO_USER:-crf}:${MONGO_PASSWORD:?set MONGO_PASSWORD in .env}@mongo:27017/crf_platform?authSource=admin
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
       ACCESS_TOKEN_TTL_SECONDS: "900"
       REFRESH_TOKEN_TTL_SECONDS: "604800"
       # 当前为 HTTP 内网访问；启用 HTTPS 后改为 true
@@ -42,7 +41,7 @@ services:
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080,http://127.0.0.1:8080}
       ENABLE_SWAGGER: ${ENABLE_SWAGGER:-false}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@crf.local}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-change-me-in-env}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in .env}
       ADMIN_NAME: ${ADMIN_NAME:-系统管理员}
       UPLOAD_DIR: /app/uploads
     volumes:
@@ -80,8 +79,8 @@ services:
     profiles: ["tools"]
     image: mango-work-api
     environment:
-      MONGODB_URI: mongodb://${MONGO_USER:-crf}:${MONGO_PASSWORD:-replace-with-strong-mongo-password}@mongo:27017/crf_platform?authSource=admin
-      BACKUP_PASSPHRASE: ${BACKUP_PASSPHRASE:-replace-with-strong-backup-passphrase}
+      MONGODB_URI: mongodb://${MONGO_USER:-crf}:${MONGO_PASSWORD:?set MONGO_PASSWORD in .env}@mongo:27017/crf_platform?authSource=admin
+      BACKUP_PASSPHRASE: ${BACKUP_PASSPHRASE:?set BACKUP_PASSPHRASE in .env}
     volumes:
       - ./backups:/app/backups
     depends_on:

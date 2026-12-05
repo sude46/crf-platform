@@ -14,9 +14,7 @@ import { JwtStrategy } from './jwt.strategy';
     JwtModule.registerAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({
-        secret:
-          config.get<string>('JWT_SECRET') ??
-          'replace-with-at-least-32-random-characters',
+        secret: config.get<string>('JWT_SECRET') as string,
       }),
     }),
   ],

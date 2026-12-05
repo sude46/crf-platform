@@ -52,14 +52,19 @@ pnpm dev:web
 
 ## 默认管理员
 
-首次启动后端会自动创建管理员账号，可通过 `apps/api/.env` 修改：
+首次启动后端会自动创建管理员账号。仓库不保存默认密码，请先配置环境变量：
 
-```text
-邮箱：admin@crf.local
-密码：change-me-in-env
+```bash
+# 本地开发
+cp apps/api/.env.example apps/api/.env
+# 修改 apps/api/.env 中的 JWT_SECRET 和 ADMIN_PASSWORD
+
+# Docker 部署
+cp .env.example .env
+# 修改 .env 中的 MONGO_PASSWORD、JWT_SECRET、ADMIN_PASSWORD
 ```
 
-复制 `apps/api/.env.example` 为 `apps/api/.env` 后按需调整配置。
+管理员邮箱默认为 `admin@crf.local`，密码为你设置的值。
 
 ## MongoDB
 

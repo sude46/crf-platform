@@ -40,7 +40,10 @@ export class UsersService implements OnModuleInit {
       return;
     }
 
-    const password = this.config.get<string>('ADMIN_PASSWORD') ?? 'change-me-in-env';
+    const password = this.config.get<string>('ADMIN_PASSWORD');
+    if (!password) {
+      throw new Error('ADMIN_PASSWORD 未配置，无法创建初始管理员');
+    }
     const name = this.config.get<string>('ADMIN_NAME') ?? '系统管理员';
     const passwordHash = await bcrypt.hash(password, 10);
     await this.userModel.create({

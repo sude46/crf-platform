@@ -3,18 +3,23 @@ import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import {
+  CircleCheck,
+  EditPen,
+  Finished,
+  User,
+} from '@element-plus/icons-vue';
+import {
+  STAGE_LABELS,
   SUBJECT_SEX_LABELS,
   SUBJECT_STATUS_LABELS,
+  type StageKey,
   type SubjectStatus,
   type TemplateStatus,
 } from '@crf/shared';
 import { getErrorMessage } from '@/api/http';
 import { listSubjects, type SubjectSummary } from '@/api/subjects';
-import { listSubmissions } from '@/api/submissions';
-import {
-  listTemplates,
-  type TemplateSummary,
-} from '@/api/templates';
+import { listSubmissions, type SubmissionDetail } from '@/api/submissions';
+import { listTemplates, type TemplateSummary } from '@/api/templates';
 
 const router = useRouter();
 
@@ -24,6 +29,7 @@ const enrolledTotal = ref(0);
 const draftTotal = ref(0);
 const submittedTotal = ref(0);
 const recentSubjects = ref<SubjectSummary[]>([]);
+const drafts = ref<SubmissionDetail[]>([]);
 const templates = ref<TemplateSummary[]>([]);
 
 const publishedTemplates = computed(() =>
@@ -50,11 +56,38 @@ const templateStatusTypes: Record<TemplateStatus, 'info' | 'success' | 'warning'
 };
 
 const metrics = computed(() => [
-  { label: '受试者总数', value: subjectTotal.value },
-  { label: '已入组', value: enrolledTotal.value },
-  { label: '待提交记录', value: draftTotal.value },
-  { label: '已提交记录', value: submittedTotal.value },
+  { label: '受试者总数', value: subjectTotal.value, icon: User, hint: '项目在册人数' },
+  { label: '已入组', value: enrolledTotal.value, icon: CircleCheck, hint: '状态为已入组' },
+  { label: '待提交录入', value: draftTotal.value, icon: EditPen, hint: '已保存草稿' },
+  { label: '已提交记录', value: submittedTotal.value, icon: Finished, hint: '已完成阶段' },
 ]);
+
+const workflow = [
+  {
+    title: '配置表单模板',
+    description: '设计分组、字段与显示规则，发布表单版本。',
+    action: '前往表单模板',
+    to: '/templates',
+  },
+  {
+    title: '登记受试者',
+    description: '选择已发布的模板，建立受试者档案。',
+    action: '新建受试者',
+    to: '/subjects?create=1',
+  },
+  {
+    title: '按访视录入',
+    description: '按入院、术前、术中、术后与随访逐阶段填写。',
+    action: '进入受试者',
+    to: '/subjects',
+  },
+  {
+    title: '查看与导出',
+    description: '在数据管理中筛选、核对并导出 CSV。',
+    action: '打开数据管理',
+    to: '/data',
+  },
+];
 
 function formatDate(value: string | null): string {
   if (!value) {
@@ -73,19 +106,20 @@ function formatDate(value: string | null): string {
 async function load(): Promise<void> {
   loading.value = true;
   try {
-    const [all, enrolled, drafts, submitted, recent, templateList] =
+    const [all, enrolled, draftList, submitted, recent, templateList] =
       await Promise.all([
         listSubjects({ page: 1, pageSize: 1 }),
         listSubjects({ status: 'enrolled', page: 1, pageSize: 1 }),
-        listSubmissions({ status: 'draft', page: 1, pageSize: 1 }),
+        listSubmissions({ status: 'draft', page: 1, pageSize: 5 }),
         listSubmissions({ status: 'submitted', page: 1, pageSize: 1 }),
         listSubjects({ page: 1, pageSize: 6 }),
         listTemplates(),
       ]);
     subjectTotal.value = all.total;
     enrolledTotal.value = enrolled.total;
-    draftTotal.value = drafts.total;
+    draftTotal.value = draftList.total;
     submittedTotal.value = submitted.total;
+    drafts.value = draftList.items;
     recentSubjects.value = recent.items;
     templates.value = templateList;
   } catch (error) {
@@ -99,6 +133,10 @@ function openSubject(row: SubjectSummary): void {
   void router.push(`/subjects/${row.id}`);
 }
 
+function openDraft(row: SubmissionDetail): void {
+  void router.push(`/subjects/${row.subjectId}/stages/${row.stage}`);
+}
+
 function createSubject(): void {
   void router.push({ path: '/subjects', query: { create: '1' } });
 }
@@ -110,18 +148,47 @@ onMounted(load);
   <div v-loading="loading" class="page">
     <div class="page-toolbar">
       <p class="page-desc">
-        汇总当前项目的受试者与录入进度，快速进入日常采集工作。
+        汇总项目受试者、录入进度与待办事项，按流程完成数据采集。
       </p>
       <div class="toolbar-actions">
-        <el-button @click="router.push('/templates')">管理表单模板</el-button>
+        <el-button @click="router.push('/data')">数据管理</el-button>
         <el-button type="primary" @click="createSubject">新建受试者</el-button>
       </div>
     </div>
 
     <section class="metrics">
       <div v-for="item in metrics" :key="item.label" class="metric">
-        <span class="metric-label">{{ item.label }}</span>
-        <strong class="metric-value">{{ item.value }}</strong>
+        <div class="metric-icon">
+          <el-icon><component :is="item.icon" /></el-icon>
+        </div>
+        <div class="metric-body">
+          <span class="metric-label">{{ item.label }}</span>
+          <strong class="metric-value">{{ item.value }}</strong>
+          <span class="metric-hint">{{ item.hint }}</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <header class="panel-header">
+        <h3>使用流程</h3>
+        <span class="muted">从表单配置到数据导出的完整路径</span>
+      </header>
+      <div class="workflow">
+        <button
+          v-for="(step, index) in workflow"
+          :key="step.title"
+          type="button"
+          class="workflow-step"
+          @click="router.push(step.to)"
+        >
+          <span class="step-index">{{ index + 1 }}</span>
+          <span class="step-body">
+            <strong>{{ step.title }}</strong>
+            <span class="step-desc">{{ step.description }}</span>
+            <span class="step-link">{{ step.action }}</span>
+          </span>
+        </button>
       </div>
     </section>
 
@@ -136,10 +203,9 @@ onMounted(load);
         <el-table
           :data="recentSubjects"
           class="recent-table"
-          :show-header="true"
           @row-click="openSubject"
         >
-          <el-table-column prop="subjectNo" label="受试者编号" width="130">
+          <el-table-column prop="subjectNo" label="受试者编号" width="132">
             <template #default="{ row }">
               <span class="mono">{{ row.subjectNo }}</span>
             </template>
@@ -174,7 +240,7 @@ onMounted(load);
           </el-table-column>
           <template #empty>
             <div class="empty-block">
-              <span>暂无受试者，创建后即可开始录入。</span>
+              <span>还没有受试者，先创建一名受试者开始录入。</span>
               <el-button type="primary" size="small" @click="createSubject">
                 新建受试者
               </el-button>
@@ -183,46 +249,77 @@ onMounted(load);
         </el-table>
       </section>
 
-      <section class="panel">
-        <header class="panel-header">
-          <h3>表单模板</h3>
-          <el-button text type="primary" @click="router.push('/templates')">
-            管理
-          </el-button>
-        </header>
-        <div class="template-list">
-          <div
-            v-for="template in publishedTemplates.slice(0, 4)"
-            :key="template.id"
-            class="template-row"
-            @click="router.push(`/designer/${template.id}`)"
-          >
-            <div class="template-main">
-              <strong>{{ template.name }}</strong>
-              <span>
-                v{{ template.currentVersion }} · {{ template.fieldCount }} 个字段
-              </span>
-            </div>
-            <el-tag
-              size="small"
-              :type="templateStatusTypes[template.status]"
-              effect="light"
+      <div class="side-stack">
+        <section class="panel">
+          <header class="panel-header">
+            <h3>待办录入</h3>
+            <span class="muted">{{ draftTotal }} 条草稿</span>
+          </header>
+          <div v-if="drafts.length > 0" class="draft-list">
+            <div
+              v-for="item in drafts"
+              :key="item.id"
+              class="draft-row"
+              @click="openDraft(item)"
             >
-              {{ templateStatusLabels[template.status] }}
-            </el-tag>
+              <div class="draft-main">
+                <strong>{{ item.subjectName || item.subjectNo }}</strong>
+                <span>
+                  {{ STAGE_LABELS[item.stage as StageKey] }} · 更新于
+                  {{ formatDate(item.updatedAt) }}
+                </span>
+              </div>
+              <el-button text type="primary" size="small">继续</el-button>
+            </div>
           </div>
+          <div v-else class="draft-empty">暂无待提交的录入</div>
+        </section>
 
-          <el-empty
-            v-if="publishedTemplates.length === 0"
-            description="还没有已发布的表单模板"
-            :image-size="70"
-          >
-            <el-button size="small" type="primary" @click="router.push('/templates')">
-              创建模板
+        <section class="panel">
+          <header class="panel-header">
+            <h3>表单模板</h3>
+            <el-button text type="primary" @click="router.push('/templates')">
+              管理
             </el-button>
-          </el-empty>
-        </div>
-      </section>
+          </header>
+          <div class="template-list">
+            <div
+              v-for="template in publishedTemplates.slice(0, 4)"
+              :key="template.id"
+              class="template-row"
+              @click="router.push(`/designer/${template.id}`)"
+            >
+              <div class="template-main">
+                <strong>{{ template.name }}</strong>
+                <span>
+                  v{{ template.currentVersion }} · {{ template.fieldCount }} 个字段
+                </span>
+              </div>
+              <el-tag
+                size="small"
+                :type="templateStatusTypes[template.status]"
+                effect="light"
+              >
+                {{ templateStatusLabels[template.status] }}
+              </el-tag>
+            </div>
+
+            <el-empty
+              v-if="publishedTemplates.length === 0"
+              description="还没有已发布的表单模板"
+              :image-size="60"
+            >
+              <el-button
+                size="small"
+                type="primary"
+                @click="router.push('/templates')"
+              >
+                创建模板
+              </el-button>
+            </el-empty>
+          </div>
+        </section>
+      </div>
     </div>
   </div>
 </template>
@@ -243,14 +340,33 @@ onMounted(load);
 
 .metric {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 18px 22px;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 20px;
   border-right: 1px solid var(--border);
 }
 
 .metric:last-child {
   border-right: 0;
+}
+
+.metric-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 6px;
+  color: var(--primary);
+  font-size: 18px;
+  background: var(--primary-weak);
+}
+
+.metric-body {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
 }
 
 .metric-label {
@@ -259,17 +375,90 @@ onMounted(load);
 }
 
 .metric-value {
-  font-size: 24px;
+  font-size: 22px;
   font-weight: 600;
-  line-height: 1;
+  line-height: 1.2;
   color: var(--text);
+}
+
+.metric-hint {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.workflow {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.workflow-step {
+  display: flex;
+  gap: 12px;
+  padding: 18px 20px;
+  margin: 0;
+  border: 0;
+  border-right: 1px solid var(--border);
+  font: inherit;
+  text-align: left;
+  background: transparent;
+  cursor: pointer;
+}
+
+.workflow-step:last-child {
+  border-right: 0;
+}
+
+.workflow-step:hover {
+  background: var(--surface-muted);
+}
+
+.step-index {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  color: var(--primary);
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--primary-weak);
+}
+
+.step-body {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.step-body strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.step-desc {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.step-link {
+  color: var(--primary);
+  font-size: 12px;
 }
 
 .overview-grid {
   display: grid;
-  grid-template-columns: minmax(0, 2.1fr) minmax(280px, 1fr);
+  grid-template-columns: minmax(0, 1.9fr) minmax(300px, 1fr);
   gap: 16px;
   align-items: start;
+}
+
+.side-stack {
+  display: grid;
+  gap: 16px;
 }
 
 .recent-table {
@@ -287,8 +476,55 @@ onMounted(load);
   font-size: 13px;
 }
 
+.draft-list {
+  padding: 6px 0;
+}
+
+.draft-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 18px;
+  border-bottom: 1px solid #f0f3f7;
+  cursor: pointer;
+}
+
+.draft-row:last-child {
+  border-bottom: 0;
+}
+
+.draft-row:hover {
+  background: var(--surface-muted);
+}
+
+.draft-main {
+  min-width: 0;
+}
+
+.draft-main strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.draft-main span {
+  display: block;
+  margin-top: 3px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.draft-empty {
+  padding: 24px 18px;
+  color: var(--text-muted);
+  font-size: 13px;
+  text-align: center;
+}
+
 .template-list {
-  padding: 8px 0;
+  padding: 6px 0;
 }
 
 .template-row {
@@ -296,9 +532,9 @@ onMounted(load);
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px 18px;
-  cursor: pointer;
+  padding: 11px 18px;
   border-bottom: 1px solid #f0f3f7;
+  cursor: pointer;
 }
 
 .template-row:last-child {
@@ -334,6 +570,19 @@ onMounted(load);
   .overview-grid {
     grid-template-columns: 1fr;
   }
+
+  .workflow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .workflow-step:nth-child(2) {
+    border-right: 0;
+  }
+
+  .workflow-step:nth-child(1),
+  .workflow-step:nth-child(2) {
+    border-bottom: 1px solid var(--border);
+  }
 }
 
 @media (max-width: 720px) {
@@ -347,6 +596,15 @@ onMounted(load);
 
   .metric:nth-child(1),
   .metric:nth-child(2) {
+    border-bottom: 1px solid var(--border);
+  }
+
+  .workflow {
+    grid-template-columns: 1fr;
+  }
+
+  .workflow-step {
+    border-right: 0;
     border-bottom: 1px solid var(--border);
   }
 }

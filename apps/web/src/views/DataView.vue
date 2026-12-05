@@ -53,13 +53,29 @@ const scopedSections = computed(() => {
   );
 });
 
-const flatFields = computed(() => flattenFields(scopedSections.value));
+const columns = computed(() => {
+  const flat = flattenFields(scopedSections.value);
+  const counts = new Map<string, number>();
+  for (const label of ['受试者编号', '姓名', '访视阶段', '状态', '更新时间', '操作']) {
+    counts.set(label, 1);
+  }
+  for (const field of flat) {
+    counts.set(field.label, (counts.get(field.label) ?? 0) + 1);
+  }
+  return flat.map((field) => ({
+    ...field,
+    displayLabel:
+      (counts.get(field.label) ?? 0) > 1
+        ? `${field.sectionTitle}·${field.label}`
+        : field.label,
+  }));
+});
 
 const rows = computed(() =>
   items.value.map((item) => {
     const merged = mergeWithSchema(scopedSections.value, item.data ?? {});
     const values: Record<string, string> = {};
-    for (const field of flatFields.value) {
+    for (const field of columns.value) {
       values[field.path] = formatValue(
         getByPath(merged, field.path),
         field.options,
@@ -324,9 +340,9 @@ onMounted(async () => {
               </template>
             </el-table-column>
             <el-table-column
-              v-for="field in flatFields"
+              v-for="field in columns"
               :key="field.path"
-              :label="field.unit ? `${field.label}（${field.unit}）` : field.label"
+              :label="field.unit ? `${field.displayLabel}（${field.unit}）` : field.displayLabel"
               min-width="140"
               show-overflow-tooltip
             >

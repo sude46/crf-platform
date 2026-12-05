@@ -1,0 +1,15 @@
+{
+  "name": "crf-platform",
+  "version": "0.1.0",
+  "private": true,
+  "description": "可自定义 CRF 表单录入平台",
+  "packageManager": "pnpm@12.26.0",
+  "scripts": {
+    "build:shared": "pnpm --filter @crf/shared build",
+    "dev": "pnpm build:shared && pnpm --parallel --filter @crf/api --filter @crf/web dev",
+    "dev:api": "pnpm build:shared && pnpm --filter @crf/api start:dev",
+    "dev:web": "pnpm build:shared && pnpm --filter @crf/web dev",
+    "build": "pnpm build:shared && pnpm --filter @crf/api build && pnpm --filter @crf/web build",
+    "test": "pnpm --filter @crf/shared test"
+  }
+}

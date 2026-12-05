@@ -1,0 +1,94 @@
+# CRF 临床研究表单平台
+
+基于 MongoDB 的可自定义 CRF 表单录入系统，支持后期追加字段、历史数据兼容、条件显隐与数据域校验。
+
+## 技术栈
+
+- 前端：Vue 3 + TypeScript + Vite + Element Plus + Pinia
+- 后端：NestJS + Mongoose + JWT + Swagger
+- 数据库：MongoDB
+- 共享层：`@crf/shared`（Schema 类型、规则引擎、校验器）
+
+## 目录结构
+
+```text
+.
+├─ apps/
+│  ├─ api/          # NestJS API
+│  └─ web/          # Vue3 前端
+├─ packages/
+│  └─ shared/       # 前后端共用类型与规则引擎
+├─ docker-compose.yml
+└─ pnpm-workspace.yaml
+```
+
+## 环境要求
+
+- Node.js >= 20
+- pnpm >= 9
+- MongoDB 6/7（本地服务或 Docker）
+
+## 启动
+
+```bash
+# 安装依赖
+pnpm install
+
+# 构建共享包
+pnpm build:shared
+
+# 启动后端（需先启动 MongoDB）
+pnpm dev:api
+
+# 启动前端
+pnpm dev:web
+```
+
+默认地址：
+
+- 前端：http://localhost:5173
+- API：http://localhost:3000/api
+- Swagger：http://localhost:3000/api/docs
+
+## 默认管理员
+
+首次启动后端会自动创建管理员账号，可通过 `apps/api/.env` 修改：
+
+```text
+邮箱：admin@crf.local
+密码：change-me-in-env
+```
+
+复制 `apps/api/.env.example` 为 `apps/api/.env` 后按需调整配置。
+
+## MongoDB
+
+本地已安装 MongoDB 时，直接使用：
+
+```text
+mongodb://127.0.0.1:27017/crf_platform
+```
+
+或使用 Docker：
+
+```bash
+docker compose up -d mongo
+```
+
+## 常用脚本
+
+| 命令 | 说明 |
+|---|---|
+| `pnpm dev` | 同时启动前后端 |
+| `pnpm dev:api` | 启动后端 |
+| `pnpm dev:web` | 启动前端 |
+| `pnpm build` | 构建 shared、api、web |
+| `pnpm test` | 运行 shared 单元测试 |
+
+## 开发进度
+
+- [x] M1 monorepo、共享 Schema 类型、规则引擎、JWT 登录闭环
+- [ ] M2 表单设计器与动态渲染
+- [ ] M3 模板/受试者/提交数据持久化
+- [ ] M4 版本兼容、条件联动、权限、导出
+- [ ] M5 OCR、语音录入、部署与演示材料

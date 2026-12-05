@@ -154,4 +154,8 @@ export class DataQueriesService {
     await document.save();
     return this.toItem(document);
   }
+
+  async removeBySubject(subjectId: string): Promise<void> {
+    await this.queryModel.deleteMany({ subjectId }).exec();
+  }
 }

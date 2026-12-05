@@ -476,7 +476,10 @@ export class SubjectsService {
 
   async remove(id: string): Promise<void> {
     const subject = await this.findDocument(id);
-    await this.submissionModel.deleteMany({ subjectId: id }).exec();
+    await Promise.all([
+      this.submissionModel.deleteMany({ subjectId: id }).exec(),
+      this.dataQueriesService.removeBySubject(id),
+    ]);
     await subject.deleteOne();
   }
 }

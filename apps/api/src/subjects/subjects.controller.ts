@@ -1,6 +1,7 @@
 import type { AuthUser } from '@crf/shared';
 import {
   Body,
+  BadRequestException,
   Controller,
   Delete,
   Get,
@@ -8,9 +9,14 @@ import {
   Patch,
   Post,
   Query,
+  Res,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiBearerAuth, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
+import type { Response } from 'express';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RequirePermissions } from '../auth/permissions.decorator';
@@ -47,6 +53,53 @@ export class SubjectsController {
     @CurrentUser() user: AuthUser,
   ): Promise<SubjectDetail> {
     return this.subjectsService.create(dto, user);
+  }
+
+  @Get('import-template')
+  @RequirePermissions('subject:write')
+  @ApiOperation({ summary: '下载受试者导入模板' })
+  async downloadImportTemplate(@Res() response: Response): Promise<void> {
+    const buffer = await this.subjectsService.buildImportTemplate();
+    response.set({
+      'Content-Type':
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(
+        '受试者导入模板.xlsx',
+      )}`,
+    });
+    response.send(buffer);
+  }
+
+  @Get('export')
+  @ApiOperation({ summary: '导出受试者 Excel' })
+  async exportExcel(@Res() response: Response): Promise<void> {
+    const buffer = await this.subjectsService.exportToExcel();
+    response.set({
+      'Content-Type':
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(
+        '受试者列表.xlsx',
+      )}`,
+    });
+    response.send(buffer);
+  }
+
+  @Post('import')
+  @RequirePermissions('subject:write')
+  @ApiConsumes('multipart/form-data')
+  @ApiOperation({ summary: '批量导入受试者 Excel' })
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024 } }))
+  importExcel(
+    @UploadedFile() file: { buffer: Buffer } | undefined,
+    @CurrentUser() user: AuthUser,
+  ): Promise<{
+    created: number;
+    failed: Array<{ row: number; message: string }>;
+  }> {
+    if (!file) {
+      throw new BadRequestException('请选择要导入的 Excel 文件');
+    }
+    return this.subjectsService.importFromExcel(file.buffer, user);
   }
 
   @Get(':id')

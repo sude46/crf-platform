@@ -6,6 +6,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AppController } from './app.controller';
 import { AdverseEventsModule } from './adverse-events/adverse-events.module';
 import { AnalyticsModule } from './analytics/analytics.module';
+import { AttachmentsModule } from './attachments/attachments.module';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { validateEnv } from './config/env.validation';
@@ -46,6 +47,7 @@ import { UsersModule } from './users/users.module';
     DeviationsModule,
     AdverseEventsModule,
     AnalyticsModule,
+    AttachmentsModule,
     SubmissionsModule,
   ],
   controllers: [AppController],

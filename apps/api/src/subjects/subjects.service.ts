@@ -15,6 +15,7 @@ import {
   type SubjectStatus,
   type SubmissionStatus,
 } from '@crf/shared';
+import { Workbook } from 'exceljs';
 import {
   BadRequestException,
   Injectable,
@@ -32,6 +33,7 @@ import {
 } from '../queries/data-queries.service';
 import { DeviationsService } from '../deviations/deviations.service';
 import { AdverseEventsService } from '../adverse-events/adverse-events.service';
+import { AttachmentsService } from '../attachments/attachments.service';
 import { StudiesService } from '../studies/studies.service';
 import type { StudyDocument } from '../studies/study.schema';
 import { TemplatesService } from '../templates/templates.service';
@@ -134,6 +136,7 @@ export class SubjectsService {
     private readonly dataQueriesService: DataQueriesService,
     private readonly deviationsService: DeviationsService,
     private readonly adverseEventsService: AdverseEventsService,
+    private readonly attachmentsService: AttachmentsService,
     private readonly auditService: AuditService,
   ) {}
 
@@ -252,6 +255,227 @@ export class SubjectsService {
     if (screening && enrollment && enrollment.getTime() < screening.getTime()) {
       throw new BadRequestException('入组日期不能早于筛选日期');
     }
+  }
+
+  private parseExcelText(value: unknown): string {
+    if (value === null || value === undefined) {
+      return '';
+    }
+    if (value instanceof Date) {
+      const year = value.getFullYear();
+      const month = String(value.getMonth() + 1).padStart(2, '0');
+      const day = String(value.getDate()).padStart(2, '0');
+      return `${year}-${month}-${day}`;
+    }
+    if (typeof value === 'object') {
+      if ('text' in value) {
+        return String((value as { text: unknown }).text ?? '').trim();
+      }
+      if ('richText' in value) {
+        const rich = (value as { richText: Array<{ text: string }> }).richText;
+        return rich.map((item) => item.text).join('').trim();
+      }
+      return '';
+    }
+    return String(value).trim();
+  }
+
+  async buildImportTemplate(): Promise<Buffer> {
+    const workbook = new Workbook();
+    const sheet = workbook.addWorksheet('受试者导入');
+    sheet.columns = [
+      { header: '姓名*', key: 'name', width: 16 },
+      { header: '性别（男/女）', key: 'sex', width: 14 },
+      { header: '出生日期（YYYY-MM-DD）', key: 'birthDate', width: 24 },
+      { header: '联系电话', key: 'phone', width: 18 },
+      { header: '研究项目编号', key: 'studyCode', width: 20 },
+      { header: '筛选日期（YYYY-MM-DD）', key: 'screeningDate', width: 24 },
+      { header: '入组日期（YYYY-MM-DD）', key: 'enrollmentDate', width: 24 },
+      { header: '表单模板名称', key: 'templateName', width: 26 },
+    ];
+    sheet.getRow(1).font = { bold: true };
+    sheet.views = [{ state: 'frozen', ySplit: 1 }];
+
+    const help = workbook.addWorksheet('填写说明');
+    help.columns = [{ width: 90 }];
+    help.addRows([
+      ['1. 仅第一张工作表「受试者导入」的数据会被导入，请勿修改表头。'],
+      ['2. 姓名为必填项；性别填“男”或“女”，留空默认男。'],
+      ['3. 研究项目编号需与系统内项目编号一致，留空则不关联项目。'],
+      ['4. 表单模板名称需为已发布模板；留空使用最新发布的模板。'],
+      ['5. 日期格式为 YYYY-MM-DD；筛选日期、入组日期可留空。'],
+      ['6. 单次最多导入 500 行，导入后受试者状态默认为“筛选中”。'],
+    ]);
+    help.getRow(1).font = { bold: true };
+
+    const buffer = await workbook.xlsx.writeBuffer();
+    return Buffer.from(buffer);
+  }
+
+  async exportToExcel(): Promise<Buffer> {
+    const documents = await this.subjectModel
+      .find()
+      .sort({ createdAt: -1 })
+      .exec();
+    const workbook = new Workbook();
+    const sheet = workbook.addWorksheet('受试者');
+    sheet.columns = [
+      { header: '受试者编号', key: 'subjectNo', width: 18 },
+      { header: '姓名', key: 'name', width: 14 },
+      { header: '性别', key: 'sex', width: 8 },
+      { header: '出生日期', key: 'birthDate', width: 14 },
+      { header: '联系电话', key: 'phone', width: 16 },
+      { header: '研究项目', key: 'studyName', width: 24 },
+      { header: '状态', key: 'status', width: 12 },
+      { header: '筛选日期', key: 'screeningDate', width: 14 },
+      { header: '入组日期', key: 'enrollmentDate', width: 14 },
+      { header: '入排核对', key: 'criteria', width: 30 },
+      { header: '筛选失败原因', key: 'screenFailureReason', width: 28 },
+    ];
+    sheet.getRow(1).font = { bold: true };
+    sheet.views = [{ state: 'frozen', ySplit: 1 }];
+    for (const document of documents) {
+      const results = document.criterionResults ?? [];
+      const failed = results.filter((item) => !item.passed).length;
+      sheet.addRow({
+        subjectNo: document.subjectNo,
+        name: document.name,
+        sex: SUBJECT_SEX_LABELS[document.sex] ?? document.sex,
+        birthDate: document.birthDate,
+        phone: document.phone,
+        studyName: document.studyName,
+        status: SUBJECT_STATUS_LABELS[document.status] ?? document.status,
+        screeningDate: document.screeningDate,
+        enrollmentDate: document.enrollmentDate,
+        criteria:
+          results.length === 0
+            ? '未设置'
+            : failed === 0
+              ? `全部符合（${results.length} 条）`
+              : `不符合 ${failed} 条`,
+        screenFailureReason: document.screenFailureReason,
+      });
+    }
+    const buffer = await workbook.xlsx.writeBuffer();
+    return Buffer.from(buffer);
+  }
+
+  async importFromExcel(
+    buffer: Buffer,
+    user: AuthUser,
+  ): Promise<{
+    created: number;
+    failed: Array<{ row: number; message: string }>;
+  }> {
+    const workbook = new Workbook();
+    try {
+      await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
+    } catch {
+      throw new BadRequestException('文件解析失败，请使用系统提供的模板');
+    }
+    const sheet = workbook.getWorksheet(1);
+    if (!sheet) {
+      throw new BadRequestException('未找到可导入的工作表');
+    }
+
+    const studies = await this.studiesService.list();
+    const templates = await this.templatesService.list();
+    const publishedTemplates = templates.filter(
+      (template) => template.status === 'published',
+    );
+    if (publishedTemplates.length === 0) {
+      throw new BadRequestException('暂无已发布模板，请先发布表单模板');
+    }
+
+    const headerRow = sheet.getRow(1);
+    const headers: string[] = [];
+    headerRow.eachCell((cell, column) => {
+      headers[column] = this.parseExcelText(cell.value);
+    });
+    const findColumn = (keyword: string): number =>
+      headers.findIndex((header) => header.includes(keyword));
+
+    const nameColumn = findColumn('姓名');
+    if (nameColumn < 0) {
+      throw new BadRequestException('模板缺少“姓名”列');
+    }
+    const sexColumn = findColumn('性别');
+    const birthColumn = findColumn('出生日期');
+    const phoneColumn = findColumn('联系电话');
+    const studyColumn = findColumn('研究项目编号');
+    const screeningColumn = findColumn('筛选日期');
+    const enrollmentColumn = findColumn('入组日期');
+    const templateColumn = findColumn('表单模板名称');
+
+    const read = (rowNumber: number, column: number): string =>
+      column >= 0
+        ? this.parseExcelText(sheet.getRow(rowNumber).getCell(column).value)
+        : '';
+
+    let created = 0;
+    const failed: Array<{ row: number; message: string }> = [];
+    const maxRow = Math.min(sheet.rowCount, 501);
+    for (let rowNumber = 2; rowNumber <= maxRow; rowNumber += 1) {
+      const name = read(rowNumber, nameColumn);
+      if (!name) {
+        continue;
+      }
+      try {
+        const sexText = read(rowNumber, sexColumn);
+        const sex = sexText === '女' ? 'female' : 'male';
+        const studyCode = read(rowNumber, studyColumn);
+        const study = studyCode
+          ? studies.find(
+              (item) => item.code.toLowerCase() === studyCode.toLowerCase(),
+            )
+          : null;
+        if (studyCode && !study) {
+          throw new BadRequestException(`研究项目编号不存在：${studyCode}`);
+        }
+        const templateName = read(rowNumber, templateColumn);
+        const template = templateName
+          ? publishedTemplates.find((item) => item.name === templateName)
+          : publishedTemplates[0];
+        if (!template) {
+          throw new BadRequestException(`未找到已发布模板：${templateName}`);
+        }
+        const birthDate = read(rowNumber, birthColumn);
+        const screeningDate = read(rowNumber, screeningColumn);
+        const enrollmentDate = read(rowNumber, enrollmentColumn);
+        for (const [label, value] of [
+          ['出生日期', birthDate],
+          ['筛选日期', screeningDate],
+          ['入组日期', enrollmentDate],
+        ] as const) {
+          if (value && !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+            throw new BadRequestException(`${label}格式应为 YYYY-MM-DD`);
+          }
+        }
+        await this.create(
+          {
+            name,
+            sex,
+            birthDate,
+            phone: read(rowNumber, phoneColumn),
+            status: 'screening',
+            note: '',
+            studyId: study?.id ?? '',
+            screeningDate,
+            enrollmentDate,
+            templateId: template.id,
+          },
+          user,
+        );
+        created += 1;
+      } catch (error) {
+        failed.push({
+          row: rowNumber,
+          message:
+            error instanceof Error ? error.message : '导入失败',
+        });
+      }
+    }
+    return { created, failed };
   }
 
   /** 按研究项目当前入排标准生成受试者判定快照，未提交的条目沿用历史或视为通过。 */
@@ -722,6 +946,7 @@ export class SubjectsService {
       this.dataQueriesService.removeBySubject(id),
       this.deviationsService.removeBySubject(id),
       this.adverseEventsService.removeBySubject(id),
+      this.attachmentsService.removeBySubject(id),
     ]);
     await subject.deleteOne();
   }

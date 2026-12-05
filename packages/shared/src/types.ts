@@ -377,6 +377,8 @@ export type AuditAction =
   | 'study.create'
   | 'study.update'
   | 'study.delete'
+  | 'study.lock'
+  | 'study.unlock'
   | 'template.create'
   | 'template.update'
   | 'template.publish'
@@ -416,6 +418,8 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   'study.create': '创建研究项目',
   'study.update': '更新研究项目',
   'study.delete': '删除研究项目',
+  'study.lock': '锁定项目数据',
+  'study.unlock': '解锁项目数据',
   'template.create': '创建表单模板',
   'template.update': '保存模板草稿',
   'template.publish': '发布模板版本',

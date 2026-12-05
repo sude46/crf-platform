@@ -163,3 +163,50 @@ export interface FieldError {
   label: string;
   message: string;
 }
+
+export const STUDY_STATUSES = ['draft', 'active', 'completed', 'archived'] as const;
+
+export type StudyStatus = (typeof STUDY_STATUSES)[number];
+
+export const STUDY_STATUS_LABELS: Record<StudyStatus, string> = {
+  draft: '筹备中',
+  active: '进行中',
+  completed: '已完成',
+  archived: '已归档',
+};
+
+export const FOLLOWUP_STAGES = ['followup1', 'followup2', 'followup3'] as const;
+
+export type FollowUpStage = (typeof FOLLOWUP_STAGES)[number];
+
+export type FollowUpStatus = 'pending' | 'due' | 'overdue' | 'submitted';
+
+export const FOLLOW_UP_STATUS_LABELS: Record<FollowUpStatus, string> = {
+  pending: '未到期',
+  due: '临近',
+  overdue: '已逾期',
+  submitted: '已提交',
+};
+
+export interface FollowUpPlanItem {
+  stage: FollowUpStage;
+  offsetDays: number;
+  plannedDate: string | null;
+  actualSubmittedAt: string | null;
+  status: FollowUpStatus;
+}
+
+export type DataQueryStatus = 'open' | 'resolved';
+
+export const DATA_QUERY_STATUSES = ['open', 'resolved'] as const;
+
+export const DATA_QUERY_STATUS_LABELS: Record<DataQueryStatus, string> = {
+  open: '待处理',
+  resolved: '已解决',
+};
+
+export interface QualityFlag {
+  code: string;
+  level: 'info' | 'warning' | 'danger';
+  message: string;
+}

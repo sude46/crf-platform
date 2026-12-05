@@ -238,6 +238,9 @@ importers:
       mongoose:
         specifier: ^8.0.0
         version: 8.24.12(supports-color@8.1.1)
+      multer:
+        specifier: ^2.5.0
+        version: 2.5.0
       passport:
         specifier: ^0.7.0
         version: 0.7.0

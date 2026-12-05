@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
+import { AdverseEventsModule } from '../adverse-events/adverse-events.module';
 import { DeviationsModule } from '../deviations/deviations.module';
 import { DataQueriesModule } from '../queries/data-queries.module';
 import { StudiesModule } from '../studies/studies.module';
@@ -19,6 +20,7 @@ import { SubjectsService } from './subjects.service';
     StudiesModule,
     DataQueriesModule,
     DeviationsModule,
+    AdverseEventsModule,
   ],
   controllers: [SubjectsController],
   providers: [SubjectsService],

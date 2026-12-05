@@ -31,6 +31,7 @@ import {
   type DataQueryItem,
 } from '../queries/data-queries.service';
 import { DeviationsService } from '../deviations/deviations.service';
+import { AdverseEventsService } from '../adverse-events/adverse-events.service';
 import { StudiesService } from '../studies/studies.service';
 import type { StudyDocument } from '../studies/study.schema';
 import { TemplatesService } from '../templates/templates.service';
@@ -130,6 +131,7 @@ export class SubjectsService {
     private readonly studiesService: StudiesService,
     private readonly dataQueriesService: DataQueriesService,
     private readonly deviationsService: DeviationsService,
+    private readonly adverseEventsService: AdverseEventsService,
     private readonly auditService: AuditService,
   ) {}
 
@@ -711,6 +713,7 @@ export class SubjectsService {
       this.submissionModel.deleteMany({ subjectId: id }).exec(),
       this.dataQueriesService.removeBySubject(id),
       this.deviationsService.removeBySubject(id),
+      this.adverseEventsService.removeBySubject(id),
     ]);
     await subject.deleteOne();
   }

@@ -4,6 +4,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { MongooseModule } from '@nestjs/mongoose';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AppController } from './app.controller';
+import { AdverseEventsModule } from './adverse-events/adverse-events.module';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { validateEnv } from './config/env.validation';
@@ -42,6 +43,7 @@ import { UsersModule } from './users/users.module';
     StudiesModule,
     DataQueriesModule,
     DeviationsModule,
+    AdverseEventsModule,
     SubmissionsModule,
   ],
   controllers: [AppController],

@@ -359,6 +359,9 @@ export class SubjectsService {
     ];
     sheet.getRow(1).font = { bold: true };
     sheet.views = [{ state: 'frozen', ySplit: 1 }];
+    const studyNames = await this.resolveStudyNames(
+      documents.map((document) => document.studyId),
+    );
     for (const document of documents) {
       const results = document.criterionResults ?? [];
       const failed = results.filter((item) => !item.passed).length;
@@ -368,7 +371,7 @@ export class SubjectsService {
         sex: SUBJECT_SEX_LABELS[document.sex] ?? document.sex,
         birthDate: document.birthDate,
         phone: document.phone,
-        studyName: document.studyName,
+        studyName: studyNames.get(document.studyId) ?? document.studyName,
         status: SUBJECT_STATUS_LABELS[document.status] ?? document.status,
         screeningDate: document.screeningDate,
         enrollmentDate: document.enrollmentDate,
@@ -662,12 +665,44 @@ export class SubjectsService {
       this.subjectModel.countDocuments(filter).exec(),
     ]);
 
+    const studyNames = await this.resolveStudyNames(
+      documents.map((document) => document.studyId),
+    );
+
     return {
-      items: documents.map((document) => this.toSummary(document)),
+      items: documents.map((document) => {
+        const summary = this.toSummary(document);
+        const currentName = studyNames.get(document.studyId);
+        if (currentName) {
+          summary.studyName = currentName;
+        }
+        return summary;
+      }),
       total,
       page,
       pageSize,
     };
+  }
+
+  /** 读取研究项目当前名称，避免历史快照中的旧名称继续显示。 */
+  private async resolveStudyNames(
+    studyIds: Array<string | null | undefined>,
+  ): Promise<Map<string, string>> {
+    const uniqueIds = [
+      ...new Set(studyIds.filter((id): id is string => Boolean(id))),
+    ];
+    const names = new Map<string, string>();
+    await Promise.all(
+      uniqueIds.map(async (studyId) => {
+        try {
+          const study = await this.studiesService.findOne(studyId);
+          names.set(studyId, study.name);
+        } catch {
+          // 研究项目已删除时保留受试者原有快照
+        }
+      }),
+    );
+    return names;
   }
 
   /** 按模板阶段生成动态列，返回该阶段各受试者的提交值。 */

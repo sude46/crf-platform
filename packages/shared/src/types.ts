@@ -289,3 +289,13 @@ export interface AuditLogListParams {
   page?: number;
   pageSize?: number;
 }
+
+export interface UserAccount {
+  id: string;
+  email: string;
+  name: string;
+  role: UserRole;
+  active: boolean;
+  createdAt: string | null;
+  updatedAt: string | null;
+}

@@ -22,6 +22,8 @@ export const PERMISSIONS = [
   'template:write',
   'template:publish',
   'audit:read',
+  'user:read',
+  'user:write',
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -44,6 +46,8 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   'template:write': '设计表单模板',
   'template:publish': '发布模板版本',
   'audit:read': '查看操作记录',
+  'user:read': '查看账号',
+  'user:write': '管理账号与角色',
 };
 
 const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {

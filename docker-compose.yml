@@ -14,6 +14,7 @@ services:
       retries: 10
 
   api:
+    image: mango-work-api
     build:
       context: .
       dockerfile: apps/api/Dockerfile
@@ -43,6 +44,7 @@ services:
     #   - "3000:3000"
 
   web:
+    image: mango-work-web
     build:
       context: .
       dockerfile: apps/web/Dockerfile
@@ -55,6 +57,20 @@ services:
     depends_on:
       api:
         condition: service_healthy
+
+  # 一次性备份工具：docker compose run --rm backup
+  # 恢复：docker compose run --rm backup node apps/api/scripts/db-restore.cjs backups/<目录> --yes
+  backup:
+    profiles: ["tools"]
+    image: mango-work-api
+    environment:
+      MONGODB_URI: mongodb://mongo:27017/crf_platform
+    volumes:
+      - ./backups:/app/backups
+    depends_on:
+      mongo:
+        condition: service_healthy
+    command: ["node", "apps/api/scripts/db-backup.cjs"]
 
 volumes:
   mongo_data:

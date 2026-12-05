@@ -171,11 +171,11 @@ defineExpose({ validate });
 
 <style scoped>
 .form-section {
-  padding: 22px 24px 6px;
-  margin-bottom: 18px;
-  border: 1px solid #e6edf6;
-  border-radius: 16px;
-  background: #ffffff;
+  padding: 18px 20px 2px;
+  margin-bottom: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
 }
 
 .section-header {
@@ -183,20 +183,21 @@ defineExpose({ validate });
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 18px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid #eef3fa;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
 }
 
 .section-header h3 {
   margin: 0;
-  font-size: 16px;
-  color: #10233f;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
 }
 
 .section-header p {
-  margin: 6px 0 0;
-  color: #8a99ad;
+  margin: 5px 0 0;
+  color: var(--text-muted);
   font-size: 12px;
 }
 
@@ -215,10 +216,10 @@ defineExpose({ validate });
 
 .repeat-row {
   padding: 14px 16px 0;
-  margin-bottom: 14px;
-  border: 1px dashed #d7e3f2;
-  border-radius: 12px;
-  background: #fbfdff;
+  margin-bottom: 12px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface-muted);
 }
 
 .repeat-row-header {
@@ -226,7 +227,7 @@ defineExpose({ validate });
   align-items: center;
   justify-content: space-between;
   margin-bottom: 8px;
-  color: #6b7c93;
+  color: var(--text-secondary);
   font-size: 12px;
 }
 

@@ -1,7 +1,15 @@
 <script setup lang="ts">
-import { onMounted } from 'vue';
+import { computed, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
+import {
+  ArrowDown,
+  DataBoard,
+  Document,
+  Files,
+  User,
+} from '@element-plus/icons-vue';
+import { USER_ROLE_LABELS } from '@crf/shared';
 import { getErrorMessage } from '@/api/http';
 import { useAuthStore } from '@/stores/auth';
 
@@ -10,12 +18,24 @@ const router = useRouter();
 const auth = useAuthStore();
 
 const navItems = [
-  { label: '概览', to: '/', enabled: true },
-  { label: '表单模板', to: '/templates', enabled: true },
-  { label: '受试者', to: '', enabled: false },
-  { label: '数据管理', to: '', enabled: false },
-  { label: 'AI 录入', to: '', enabled: false },
+  { label: '概览', to: '/', icon: DataBoard },
+  { label: '受试者', to: '/subjects', icon: User },
+  { label: '数据管理', to: '/data', icon: Files },
+  { label: '表单模板', to: '/templates', icon: Document },
 ];
+
+const pageTitle = computed(() => (route.meta.title as string) ?? '临床研究表单');
+const pageSubtitle = computed(() => (route.meta.subtitle as string) ?? '');
+const roleLabel = computed(() =>
+  auth.user ? USER_ROLE_LABELS[auth.user.role] : '',
+);
+
+function isActive(to: string): boolean {
+  if (to === '/') {
+    return route.path === '/';
+  }
+  return route.path === to || route.path.startsWith(`${to}/`);
+}
 
 onMounted(async () => {
   if (auth.user) {
@@ -30,7 +50,10 @@ onMounted(async () => {
   }
 });
 
-async function logout(): Promise<void> {
+async function onCommand(command: string): Promise<void> {
+  if (command !== 'logout') {
+    return;
+  }
   auth.logout();
   ElMessage.success('已退出登录');
   await router.replace('/login');
@@ -40,47 +63,56 @@ async function logout(): Promise<void> {
 <template>
   <div class="app-shell">
     <aside class="sidebar">
-      <div class="logo">
-        <span class="logo-mark">C</span>
-        <div>
+      <div class="brand">
+        <span class="brand-mark">CRF</span>
+        <div class="brand-text">
           <strong>临床研究表单</strong>
-          <small>CRF Platform</small>
+          <small>数据采集平台</small>
         </div>
       </div>
 
       <nav class="nav">
-        <template v-for="item in navItems" :key="item.label">
-          <router-link
-            v-if="item.enabled"
-            :to="item.to"
-            class="nav-item"
-            active-class="active"
-          >
-            {{ item.label }}
-          </router-link>
-          <button v-else class="nav-item" disabled type="button">
-            {{ item.label }}
-            <span class="nav-badge">即将上线</span>
-          </button>
-        </template>
+        <p class="nav-group">工作台</p>
+        <router-link
+          v-for="item in navItems"
+          :key="item.to"
+          :to="item.to"
+          class="nav-item"
+          :class="{ active: isActive(item.to) }"
+        >
+          <el-icon class="nav-icon"><component :is="item.icon" /></el-icon>
+          <span>{{ item.label }}</span>
+        </router-link>
       </nav>
 
-      <div class="sidebar-footer">v0.1.0</div>
+      <div class="sidebar-footer">
+        <div class="footer-user">{{ auth.user?.name ?? '—' }}</div>
+        <div class="footer-role">{{ roleLabel }}</div>
+      </div>
     </aside>
 
     <div class="main">
       <header class="topbar">
-        <div>
-          <h2>{{ route.meta.title ?? '临床研究表单' }}</h2>
-          <p>{{ route.meta.subtitle ?? '' }}</p>
+        <div class="topbar-title">
+          <h1>{{ pageTitle }}</h1>
+          <span v-if="pageSubtitle">{{ pageSubtitle }}</span>
         </div>
-        <div class="user-area">
-          <div class="user-info">
-            <strong>{{ auth.user?.name ?? '加载中' }}</strong>
-            <span>{{ auth.user?.email ?? '' }}</span>
-          </div>
-          <el-button plain size="small" @click="logout">退出登录</el-button>
-        </div>
+
+        <el-dropdown trigger="click" @command="onCommand">
+          <button class="user-trigger" type="button">
+            <span class="user-avatar">{{ (auth.user?.name ?? '?').slice(0, 1) }}</span>
+            <span class="user-name">{{ auth.user?.name ?? '加载中' }}</span>
+            <el-icon><ArrowDown /></el-icon>
+          </button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item disabled>
+                {{ auth.user?.email ?? '' }}
+              </el-dropdown-item>
+              <el-dropdown-item command="logout" divided>退出登录</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
       </header>
 
       <main class="content">
@@ -94,86 +126,122 @@ async function logout(): Promise<void> {
 .app-shell {
   display: flex;
   min-height: 100vh;
+  background: var(--app-bg);
 }
 
 .sidebar {
   display: flex;
   flex-direction: column;
-  width: 232px;
+  width: 212px;
   flex-shrink: 0;
-  padding: 24px 18px;
-  color: #dbe7f7;
-  background: #0f2a52;
+  border-right: 1px solid var(--border);
+  background: var(--surface);
 }
 
-.logo {
+.brand {
   display: flex;
-  gap: 12px;
   align-items: center;
-  padding: 4px 6px 26px;
+  gap: 10px;
+  height: 60px;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--border);
 }
 
-.logo-mark {
+.brand-mark {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  color: #0f2a52;
-  font-weight: 800;
-  background: #eaf2ff;
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  background: var(--primary);
 }
 
-.logo strong {
+.brand-text strong {
   display: block;
-  font-size: 15px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
 }
 
-.logo small {
-  color: rgba(219, 231, 247, 0.55);
+.brand-text small {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-muted);
   font-size: 11px;
 }
 
 .nav {
-  display: grid;
-  gap: 6px;
+  flex: 1;
+  padding: 16px 10px;
+}
+
+.nav-group {
+  margin: 0 0 8px;
+  padding: 0 10px;
+  color: var(--text-muted);
+  font-size: 11px;
+  letter-spacing: 0.5px;
 }
 
 .nav-item {
+  position: relative;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 11px 14px;
-  border: 0;
-  border-radius: 10px;
-  color: rgba(219, 231, 247, 0.75);
-  font-size: 14px;
-  text-align: left;
-  background: transparent;
-  cursor: pointer;
+  gap: 10px;
+  height: 38px;
+  padding: 0 10px;
+  margin-bottom: 2px;
+  border-radius: 5px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.nav-item:hover {
+  background: #f5f7fa;
+  color: var(--text);
 }
 
 .nav-item.active {
-  color: #ffffff;
-  background: rgba(96, 165, 250, 0.22);
+  color: var(--primary);
+  font-weight: 600;
+  background: var(--primary-weak);
 }
 
-.nav-item:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
+.nav-item.active::before {
+  content: '';
+  position: absolute;
+  top: 9px;
+  bottom: 9px;
+  left: -10px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--primary);
 }
 
-.nav-badge {
-  font-size: 10px;
-  color: rgba(219, 231, 247, 0.45);
+.nav-icon {
+  font-size: 16px;
 }
 
 .sidebar-footer {
-  margin-top: auto;
-  padding: 0 6px;
-  color: rgba(219, 231, 247, 0.35);
-  font-size: 12px;
+  padding: 14px 18px;
+  border-top: 1px solid var(--border);
+}
+
+.footer-user {
+  font-size: 13px;
+  color: var(--text);
+}
+
+.footer-role {
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-size: 11px;
 }
 
 .main {
@@ -188,48 +256,68 @@ async function logout(): Promise<void> {
   align-items: center;
   justify-content: space-between;
   gap: 24px;
-  padding: 18px 32px;
-  border-bottom: 1px solid #e6edf6;
-  background: #ffffff;
+  height: 60px;
+  padding: 0 24px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
 }
 
-.topbar h2 {
-  margin: 0 0 4px;
-  font-size: 20px;
-  color: #10233f;
+.topbar-title {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
 }
 
-.topbar p {
+.topbar-title h1 {
   margin: 0;
-  color: #8a99ad;
-  font-size: 13px;
+  font-size: 16px;
+  font-weight: 600;
 }
 
-.user-area {
+.topbar-title span {
+  color: var(--text-muted);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.user-trigger {
   display: flex;
   align-items: center;
-  gap: 18px;
+  gap: 8px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  cursor: pointer;
 }
 
-.user-info {
-  text-align: right;
+.user-trigger:hover {
+  border-color: var(--border);
+  background: var(--surface-muted);
 }
 
-.user-info strong {
-  display: block;
-  font-size: 14px;
-  color: #1f2d3d;
-}
-
-.user-info span {
-  color: #8a99ad;
+.user-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  color: var(--primary);
   font-size: 12px;
+  font-weight: 600;
+  background: var(--primary-weak);
 }
 
 .content {
   flex: 1;
   min-width: 0;
-  padding: 24px 32px 40px;
+  padding: 20px 24px 32px;
 }
 
 @media (max-width: 900px) {
@@ -239,8 +327,8 @@ async function logout(): Promise<void> {
 
   .topbar,
   .content {
-    padding-left: 20px;
-    padding-right: 20px;
+    padding-left: 16px;
+    padding-right: 16px;
   }
 }
 </style>

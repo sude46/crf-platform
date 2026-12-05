@@ -58,7 +58,14 @@ function formatDate(value: string | null): string {
   if (!value) {
     return '—';
   }
-  return new Date(value).toLocaleString('zh-CN', { hour12: false });
+  return new Date(value).toLocaleString('zh-CN', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
 }
 
 async function load(): Promise<void> {
@@ -109,58 +116,71 @@ onMounted(load);
 
 <template>
   <div class="page">
-    <header class="page-header">
+    <div class="page-toolbar">
       <p class="page-desc">
-        创建模板、配置字段与规则，发布后用于数据采集。
+        共 {{ templates.length }} 个模板。配置分组与字段后发布版本，发布后即可用于受试者录入。
       </p>
-      <el-button type="primary" size="large" @click="openCreate">
-        新建模板
-      </el-button>
-    </header>
-
-    <div v-loading="loading" class="template-grid">
-      <article
-        v-for="template in templates"
-        :key="template.id"
-        class="template-card"
-      >
-        <div class="card-top">
-          <div>
-            <h3>{{ template.name }}</h3>
-            <p>{{ template.description || '暂无模板说明' }}</p>
-          </div>
-          <el-tag :type="statusTypes[template.status]" effect="light">
-            {{ statusLabels[template.status] }}
-          </el-tag>
-        </div>
-
-        <div class="card-meta">
-          <span>版本 v{{ template.currentVersion }}</span>
-          <span>{{ template.sectionCount }} 个分组</span>
-          <span>{{ template.fieldCount }} 个字段</span>
-        </div>
-
-        <div v-if="template.hasUnpublishedChanges" class="draft-hint">
-          草稿有未发布的修改
-        </div>
-
-        <footer class="card-footer">
-          <span>更新于 {{ formatDate(template.updatedAt) }}</span>
-          <el-button text type="primary" @click="openDesigner(template)">
-            进入设计
-          </el-button>
-        </footer>
-      </article>
-
-      <el-empty
-        v-if="!loading && templates.length === 0"
-        description="还没有模板，先创建一个吧"
-      >
-        <el-button type="primary" @click="openCreate">新建模板</el-button>
-      </el-empty>
+      <el-button type="primary" @click="openCreate">新建模板</el-button>
     </div>
 
-    <el-dialog v-model="dialogVisible" title="新建模板" width="460px">
+    <div class="panel">
+      <el-table v-loading="loading" :data="templates" @row-click="openDesigner">
+        <el-table-column label="模板名称" min-width="220">
+          <template #default="{ row }">
+            <div class="template-name">{{ row.name }}</div>
+            <div class="template-desc">{{ row.description || '暂无说明' }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="状态" width="120">
+          <template #default="{ row }">
+            <el-tag
+              size="small"
+              :type="statusTypes[row.status as TemplateStatus]"
+              effect="light"
+            >
+              {{ statusLabels[row.status as TemplateStatus] }}
+            </el-tag>
+            <span
+              v-if="row.hasUnpublishedChanges"
+              class="draft-hint"
+            >有未发布修改</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="当前版本" width="96">
+          <template #default="{ row }">
+            v{{ row.currentVersion }}
+          </template>
+        </el-table-column>
+        <el-table-column prop="sectionCount" label="分组" width="80" />
+        <el-table-column prop="fieldCount" label="字段" width="80" />
+        <el-table-column label="更新时间" width="170">
+          <template #default="{ row }">
+            <span class="muted">{{ formatDate(row.updatedAt) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="100" fixed="right">
+          <template #default="{ row }">
+            <el-button
+              text
+              type="primary"
+              size="small"
+              @click.stop="openDesigner(row)"
+            >
+              进入设计
+            </el-button>
+          </template>
+        </el-table-column>
+        <template #empty>
+          <el-empty description="还没有表单模板" :image-size="80">
+            <el-button type="primary" size="small" @click="openCreate">
+              新建模板
+            </el-button>
+          </el-empty>
+        </template>
+      </el-table>
+    </div>
+
+    <el-dialog v-model="dialogVisible" title="新建模板" width="480px">
       <el-form label-position="top">
         <el-form-item label="模板名称" required>
           <el-input
@@ -192,96 +212,25 @@ onMounted(load);
 </template>
 
 <style scoped>
-.page {
-  padding: 0;
-}
-
-.page-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-  margin-bottom: 20px;
-}
-
-.page-desc {
-  margin: 0;
-  color: #8a99ad;
+.template-name {
   font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
 }
 
-.template-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  gap: 18px;
-  min-height: 200px;
-}
-
-.template-card {
-  display: flex;
-  flex-direction: column;
-  padding: 22px;
-  border: 1px solid #e6edf6;
-  border-radius: 18px;
-  background: #ffffff;
-  transition: box-shadow 0.2s ease, transform 0.2s ease;
-}
-
-.template-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 14px 36px rgba(15, 42, 82, 0.08);
-}
-
-.card-top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 14px;
-}
-
-.card-top h3 {
-  margin: 0 0 8px;
-  font-size: 17px;
-  color: #10233f;
-}
-
-.card-top p {
-  margin: 0;
-  color: #8a99ad;
-  font-size: 13px;
-  line-height: 1.6;
-}
-
-.card-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  margin: 18px 0 6px;
-  color: #6b7c93;
+.template-desc {
+  margin-top: 3px;
+  color: var(--text-muted);
   font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .draft-hint {
-  margin-top: 6px;
-  color: #b88230;
-  font-size: 12px;
-}
-
-.card-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: auto;
-  padding-top: 16px;
-  color: #9aa8ba;
-  font-size: 12px;
-}
-
-@media (max-width: 900px) {
-  .page-header {
-    flex-direction: column;
-    align-items: flex-start;
-  }
+  display: block;
+  margin-top: 4px;
+  color: var(--warning);
+  font-size: 11px;
 }
 </style>

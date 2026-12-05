@@ -1,0 +1,499 @@
+<script setup lang="ts">
+import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus';
+import {
+  SUBJECT_SEXES,
+  SUBJECT_SEX_LABELS,
+  SUBJECT_STATUSES,
+  SUBJECT_STATUS_LABELS,
+  type SubjectSex,
+  type SubjectStatus,
+} from '@crf/shared';
+import { getErrorMessage } from '@/api/http';
+import {
+  createSubject,
+  deleteSubject,
+  getSubject,
+  listSubjects,
+  updateSubject,
+  type SubjectSummary,
+} from '@/api/subjects';
+import { listTemplates, type TemplateSummary } from '@/api/templates';
+
+const route = useRoute();
+const router = useRouter();
+
+const loading = ref(false);
+const items = ref<SubjectSummary[]>([]);
+const total = ref(0);
+const page = ref(1);
+const pageSize = ref(20);
+
+const filters = reactive({
+  keyword: '',
+  status: '' as SubjectStatus | '',
+  templateId: '',
+});
+
+const templates = ref<TemplateSummary[]>([]);
+
+const drawerVisible = ref(false);
+const editingId = ref<string | null>(null);
+const saving = ref(false);
+const formRef = ref<FormInstance>();
+
+const form = reactive({
+  name: '',
+  sex: 'male' as SubjectSex,
+  birthDate: '',
+  phone: '',
+  status: 'screening' as SubjectStatus,
+  note: '',
+  templateId: '',
+});
+
+const rules: FormRules = {
+  name: [
+    { required: true, message: '请输入受试者姓名', trigger: 'blur' },
+    { max: 50, message: '姓名最多 50 个字符', trigger: 'blur' },
+  ],
+  templateId: [{ required: true, message: '请选择表单模板', trigger: 'change' }],
+};
+
+const statusTypes: Record<SubjectStatus, 'info' | 'success' | 'warning' | 'danger'> = {
+  screening: 'info',
+  enrolled: 'success',
+  completed: 'warning',
+  withdrawn: 'danger',
+};
+
+const drawerTitle = computed(() =>
+  editingId.value ? '编辑受试者' : '新建受试者',
+);
+
+const publishedTemplates = computed(() =>
+  templates.value.filter((item) => item.status === 'published'),
+);
+
+function formatDate(value: string | null): string {
+  if (!value) {
+    return '—';
+  }
+  return new Date(value).toLocaleString('zh-CN', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+}
+
+async function loadTemplates(): Promise<void> {
+  try {
+    templates.value = await listTemplates();
+  } catch (error) {
+    ElMessage.error(getErrorMessage(error, '表单模板加载失败'));
+  }
+}
+
+async function load(): Promise<void> {
+  loading.value = true;
+  try {
+    const result = await listSubjects({
+      keyword: filters.keyword.trim() || undefined,
+      status: filters.status || undefined,
+      templateId: filters.templateId || undefined,
+      page: page.value,
+      pageSize: pageSize.value,
+    });
+    items.value = result.items;
+    total.value = result.total;
+  } catch (error) {
+    ElMessage.error(getErrorMessage(error, '受试者加载失败'));
+  } finally {
+    loading.value = false;
+  }
+}
+
+function search(): void {
+  page.value = 1;
+  void load();
+}
+
+function resetFilters(): void {
+  filters.keyword = '';
+  filters.status = '';
+  filters.templateId = '';
+  page.value = 1;
+  void load();
+}
+
+function resetForm(): void {
+  form.name = '';
+  form.sex = 'male';
+  form.birthDate = '';
+  form.phone = '';
+  form.status = 'screening';
+  form.note = '';
+  form.templateId = publishedTemplates.value[0]?.id ?? '';
+}
+
+function openCreate(): void {
+  editingId.value = null;
+  resetForm();
+  drawerVisible.value = true;
+}
+
+function openEdit(row: SubjectSummary): void {
+  editingId.value = row.id;
+  form.name = row.name;
+  form.sex = row.sex;
+  form.birthDate = row.birthDate || '';
+  form.phone = row.phone;
+  form.status = row.status;
+  form.note = row.note;
+  form.templateId = row.templateId;
+  drawerVisible.value = true;
+}
+
+async function submit(): Promise<void> {
+  if (!formRef.value) {
+    return;
+  }
+  const valid = await formRef.value.validate().catch(() => false);
+  if (!valid) {
+    return;
+  }
+
+  saving.value = true;
+  try {
+    if (editingId.value) {
+      await updateSubject(editingId.value, {
+        name: form.name.trim(),
+        sex: form.sex,
+        birthDate: form.birthDate,
+        phone: form.phone.trim(),
+        status: form.status,
+        note: form.note.trim(),
+      });
+      ElMessage.success('受试者信息已更新');
+      drawerVisible.value = false;
+      await load();
+    } else {
+      const created = await createSubject({
+        name: form.name.trim(),
+        sex: form.sex,
+        birthDate: form.birthDate,
+        phone: form.phone.trim(),
+        status: form.status,
+        note: form.note.trim(),
+        templateId: form.templateId,
+      });
+      ElMessage.success(`已创建受试者 ${created.subjectNo}`);
+      drawerVisible.value = false;
+      await router.push(`/subjects/${created.id}`);
+    }
+  } catch (error) {
+    ElMessage.error(getErrorMessage(error, '保存受试者失败'));
+  } finally {
+    saving.value = false;
+  }
+}
+
+async function remove(row: SubjectSummary): Promise<void> {
+  try {
+    await ElMessageBox.confirm(
+      `删除受试者 ${row.subjectNo} 会同时删除其全部录入数据，确认删除？`,
+      '删除受试者',
+      {
+        type: 'warning',
+        confirmButtonText: '删除',
+        cancelButtonText: '取消',
+      },
+    );
+  } catch {
+    return;
+  }
+  try {
+    await deleteSubject(row.id);
+    ElMessage.success('受试者已删除');
+    if (items.value.length === 1 && page.value > 1) {
+      page.value -= 1;
+    }
+    await load();
+  } catch (error) {
+    ElMessage.error(getErrorMessage(error, '删除失败'));
+  }
+}
+
+function openDetail(row: SubjectSummary): void {
+  void router.push(`/subjects/${row.id}`);
+}
+
+watch(page, () => void load());
+watch(pageSize, () => {
+  page.value = 1;
+  void load();
+});
+
+onMounted(async () => {
+  await loadTemplates();
+  await load();
+  if (route.query.create === '1') {
+    openCreate();
+  }
+  if (typeof route.query.edit === 'string') {
+    try {
+      const detail = await getSubject(route.query.edit);
+      openEdit(detail);
+    } catch (error) {
+      ElMessage.error(getErrorMessage(error, '受试者加载失败'));
+    }
+  }
+});
+</script>
+
+<template>
+  <div class="page">
+    <div class="page-toolbar">
+      <p class="page-desc">
+        共 {{ total }} 名受试者。创建受试者后按访视阶段录入表单数据。
+      </p>
+      <el-button type="primary" @click="openCreate">新建受试者</el-button>
+    </div>
+
+    <div class="panel filters">
+      <el-input
+        v-model="filters.keyword"
+        placeholder="搜索编号或姓名"
+        clearable
+        class="filter-keyword"
+        @keyup.enter="search"
+        @clear="search"
+      />
+      <el-select
+        v-model="filters.status"
+        placeholder="全部状态"
+        clearable
+        class="filter-select"
+        @change="search"
+      >
+        <el-option
+          v-for="status in SUBJECT_STATUSES"
+          :key="status"
+          :label="SUBJECT_STATUS_LABELS[status]"
+          :value="status"
+        />
+      </el-select>
+      <el-select
+        v-model="filters.templateId"
+        placeholder="全部模板"
+        clearable
+        class="filter-select"
+        @change="search"
+      >
+        <el-option
+          v-for="template in publishedTemplates"
+          :key="template.id"
+          :label="template.name"
+          :value="template.id"
+        />
+      </el-select>
+      <el-button type="primary" plain @click="search">查询</el-button>
+      <el-button @click="resetFilters">重置</el-button>
+    </div>
+
+    <div class="panel">
+      <el-table v-loading="loading" :data="items">
+        <el-table-column label="受试者编号" width="132">
+          <template #default="{ row }">
+            <span class="mono">{{ row.subjectNo }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="name" label="姓名" width="110" />
+        <el-table-column label="性别" width="72">
+          <template #default="{ row }">
+            {{ SUBJECT_SEX_LABELS[row.sex as SubjectSex] }}
+          </template>
+        </el-table-column>
+        <el-table-column label="出生日期" width="120">
+          <template #default="{ row }">
+            {{ row.birthDate || '—' }}
+          </template>
+        </el-table-column>
+        <el-table-column label="状态" width="100">
+          <template #default="{ row }">
+            <el-tag
+              size="small"
+              :type="statusTypes[row.status as SubjectStatus]"
+              effect="light"
+            >
+              {{ SUBJECT_STATUS_LABELS[row.status as SubjectStatus] }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column
+          prop="templateName"
+          label="表单模板"
+          min-width="160"
+          show-overflow-tooltip
+        />
+        <el-table-column label="更新时间" width="160">
+          <template #default="{ row }">
+            <span class="muted">{{ formatDate(row.updatedAt) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="170" fixed="right">
+          <template #default="{ row }">
+            <el-button text type="primary" size="small" @click="openDetail(row)">
+              查看
+            </el-button>
+            <el-button text type="primary" size="small" @click="openEdit(row)">
+              编辑
+            </el-button>
+            <el-button text type="danger" size="small" @click="remove(row)">
+              删除
+            </el-button>
+          </template>
+        </el-table-column>
+        <template #empty>
+          <el-empty description="没有符合条件的受试者" :image-size="80">
+            <el-button type="primary" size="small" @click="openCreate">
+              新建受试者
+            </el-button>
+          </el-empty>
+        </template>
+      </el-table>
+
+      <div class="pagination">
+        <el-pagination
+          v-model:current-page="page"
+          v-model:page-size="pageSize"
+          :total="total"
+          :page-sizes="[20, 50, 100]"
+          layout="total, sizes, prev, pager, next"
+          background
+        />
+      </div>
+    </div>
+
+    <el-drawer v-model="drawerVisible" :title="drawerTitle" size="420px">
+      <el-form ref="formRef" :model="form" :rules="rules" label-position="top">
+        <el-form-item label="姓名" prop="name">
+          <el-input v-model="form.name" placeholder="请输入受试者姓名" maxlength="50" />
+        </el-form-item>
+        <el-form-item label="性别">
+          <el-radio-group v-model="form.sex">
+            <el-radio
+              v-for="sex in SUBJECT_SEXES"
+              :key="sex"
+              :value="sex"
+            >
+              {{ SUBJECT_SEX_LABELS[sex] }}
+            </el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item label="出生日期">
+          <el-date-picker
+            v-model="form.birthDate"
+            type="date"
+            value-format="YYYY-MM-DD"
+            placeholder="选择出生日期"
+            class="full-width"
+          />
+        </el-form-item>
+        <el-form-item label="联系电话">
+          <el-input v-model="form.phone" placeholder="选填" maxlength="30" />
+        </el-form-item>
+        <el-form-item label="状态">
+          <el-select v-model="form.status" class="full-width">
+            <el-option
+              v-for="status in SUBJECT_STATUSES"
+              :key="status"
+              :label="SUBJECT_STATUS_LABELS[status]"
+              :value="status"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="表单模板" prop="templateId">
+          <el-select
+            v-model="form.templateId"
+            class="full-width"
+            placeholder="选择已发布的表单模板"
+            :disabled="Boolean(editingId)"
+          >
+            <el-option
+              v-for="template in publishedTemplates"
+              :key="template.id"
+              :label="`${template.name}（v${template.currentVersion}）`"
+              :value="template.id"
+            />
+          </el-select>
+          <p v-if="publishedTemplates.length === 0" class="form-tip">
+            暂无已发布的表单模板，请先在表单模板中发布版本。
+          </p>
+        </el-form-item>
+        <el-form-item label="备注">
+          <el-input
+            v-model="form.note"
+            type="textarea"
+            :rows="3"
+            maxlength="500"
+            show-word-limit
+            placeholder="选填"
+          />
+        </el-form-item>
+      </el-form>
+
+      <template #footer>
+        <el-button @click="drawerVisible = false">取消</el-button>
+        <el-button
+          type="primary"
+          :loading="saving"
+          :disabled="!editingId && publishedTemplates.length === 0"
+          @click="submit"
+        >
+          {{ editingId ? '保存' : '创建并进入录入' }}
+        </el-button>
+      </template>
+    </el-drawer>
+  </div>
+</template>
+
+<style scoped>
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+}
+
+.filter-keyword {
+  width: 220px;
+}
+
+.filter-select {
+  width: 170px;
+}
+
+.pagination {
+  display: flex;
+  justify-content: flex-end;
+  padding: 14px 16px;
+  border-top: 1px solid var(--border);
+}
+
+.full-width {
+  width: 100%;
+}
+
+.form-tip {
+  margin: 6px 0 0;
+  color: var(--warning);
+  font-size: 12px;
+  line-height: 1.5;
+}
+</style>

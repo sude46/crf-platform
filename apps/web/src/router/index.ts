@@ -1,9 +1,13 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import { TOKEN_KEY } from '@/api/http';
 import AppLayout from '@/components/AppLayout.vue';
+import DataView from '@/views/DataView.vue';
 import DesignerView from '@/views/DesignerView.vue';
+import EntryView from '@/views/EntryView.vue';
 import HomeView from '@/views/HomeView.vue';
 import LoginView from '@/views/LoginView.vue';
+import SubjectDetailView from '@/views/SubjectDetailView.vue';
+import SubjectsView from '@/views/SubjectsView.vue';
 import TemplatesView from '@/views/TemplatesView.vue';
 
 const router = createRouter({
@@ -23,13 +27,37 @@ const router = createRouter({
           path: '',
           name: 'home',
           component: HomeView,
-          meta: { title: '系统概览', subtitle: '临床研究表单平台' },
+          meta: { title: '概览', subtitle: '项目运行情况与最近动态' },
+        },
+        {
+          path: 'subjects',
+          name: 'subjects',
+          component: SubjectsView,
+          meta: { title: '受试者', subtitle: '管理受试者档案与访视录入' },
+        },
+        {
+          path: 'subjects/:id',
+          name: 'subject-detail',
+          component: SubjectDetailView,
+          meta: { title: '受试者详情', subtitle: '查看访视进度并进入录入' },
+        },
+        {
+          path: 'subjects/:id/stages/:stage',
+          name: 'subject-entry',
+          component: EntryView,
+          meta: { title: '访视录入', subtitle: '按访视阶段填写并提交表单' },
+        },
+        {
+          path: 'data',
+          name: 'data',
+          component: DataView,
+          meta: { title: '数据管理', subtitle: '查看、筛选并导出录入数据' },
         },
         {
           path: 'templates',
           name: 'templates',
           component: TemplatesView,
-          meta: { title: '表单模板', subtitle: '创建模板、配置字段与发布版本' },
+          meta: { title: '表单模板', subtitle: '配置字段并发布表单版本' },
         },
       ],
     },

@@ -1,0 +1,86 @@
+import type { SubjectSex, SubjectStatus } from '@crf/shared';
+import http from './http';
+
+export interface SubjectSummary {
+  id: string;
+  subjectNo: string;
+  name: string;
+  sex: SubjectSex;
+  birthDate: string;
+  phone: string;
+  status: SubjectStatus;
+  note: string;
+  templateId: string;
+  templateName: string;
+  templateVersion: number;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
+export interface SubjectStageProgress {
+  stage: string;
+  submissionId: string | null;
+  status: 'empty' | 'draft' | 'submitted';
+  updatedAt: string | null;
+  submittedAt: string | null;
+}
+
+export interface SubjectDetail extends SubjectSummary {
+  stages: SubjectStageProgress[];
+}
+
+export interface PaginatedSubjects {
+  items: SubjectSummary[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface SubjectListParams {
+  keyword?: string;
+  status?: SubjectStatus;
+  templateId?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface SubjectPayload {
+  name: string;
+  sex?: SubjectSex;
+  birthDate?: string;
+  phone?: string;
+  status?: SubjectStatus;
+  note?: string;
+  templateId: string;
+}
+
+export async function listSubjects(
+  params: SubjectListParams = {},
+): Promise<PaginatedSubjects> {
+  const { data } = await http.get<PaginatedSubjects>('/subjects', { params });
+  return data;
+}
+
+export async function createSubject(
+  payload: SubjectPayload,
+): Promise<SubjectDetail> {
+  const { data } = await http.post<SubjectDetail>('/subjects', payload);
+  return data;
+}
+
+export async function getSubject(id: string): Promise<SubjectDetail> {
+  const { data } = await http.get<SubjectDetail>(`/subjects/${id}`);
+  return data;
+}
+
+export async function updateSubject(
+  id: string,
+  payload: Partial<Omit<SubjectPayload, 'templateId'>>,
+): Promise<SubjectDetail> {
+  const { data } = await http.patch<SubjectDetail>(`/subjects/${id}`, payload);
+  return data;
+}
+
+export async function deleteSubject(id: string): Promise<void> {
+  await http.delete(`/subjects/${id}`);
+}

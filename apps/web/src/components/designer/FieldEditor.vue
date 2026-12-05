@@ -175,7 +175,7 @@ function removeOption(index: number): void {
 
 .editor-section h4 {
   margin: 0 0 12px;
-  color: #10233f;
+  color: var(--text);
   font-size: 13px;
 }
 
@@ -184,7 +184,7 @@ function removeOption(index: number): void {
 }
 
 .key-hint {
-  color: #9aa8ba;
+  color: var(--text-muted);
   font-size: 11px;
   line-height: 1.6;
 }
@@ -192,8 +192,8 @@ function removeOption(index: number): void {
 .key-hint code {
   padding: 1px 4px;
   border-radius: 4px;
-  color: #51637a;
-  background: #f0f4fa;
+  color: var(--text-secondary);
+  background: #f0f3f7;
 }
 
 .option-row {
@@ -210,7 +210,7 @@ function removeOption(index: number): void {
 }
 
 .range-row span {
-  color: #9aa8ba;
+  color: var(--text-muted);
   font-size: 12px;
 }
 

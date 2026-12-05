@@ -1,9 +1,38 @@
 :root {
-  color: #1f2d3d;
-  background: #f4f7fb;
+  --app-bg: #f4f6f8;
+  --surface: #ffffff;
+  --surface-muted: #fafbfc;
+  --border: #e3e8ef;
+  --border-strong: #cfd7e3;
+  --text: #1c2430;
+  --text-secondary: #55606f;
+  --text-muted: #8a94a3;
+  --primary: #1f5fbf;
+  --primary-weak: #eaf1fb;
+  --success: #1f8a5b;
+  --warning: #b7791f;
+  --danger: #c0392b;
+  --radius: 6px;
+
+  --el-color-primary: #1f5fbf;
+  --el-color-primary-light-3: #5a8bd4;
+  --el-color-primary-light-5: #8fb2e3;
+  --el-color-primary-light-7: #c2d5f0;
+  --el-color-primary-light-8: #d7e3f5;
+  --el-color-primary-light-9: #eaf1fb;
+  --el-color-primary-dark-2: #194c99;
+  --el-border-radius-base: 6px;
+  --el-border-color: #dfe5ed;
+  --el-text-color-primary: #1c2430;
+  --el-text-color-regular: #3f4a58;
+  --el-text-color-secondary: #7c8797;
+
+  color: var(--text);
+  background: var(--app-bg);
   font-family:
     'PingFang SC', 'Microsoft YaHei', -apple-system, BlinkMacSystemFont,
     'Segoe UI', sans-serif;
+  font-size: 14px;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
 }
@@ -22,10 +51,93 @@ body,
 }
 
 body {
-  background: #f4f7fb;
+  background: var(--app-bg);
 }
 
 a {
   color: inherit;
   text-decoration: none;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  color: var(--text);
+}
+
+/* 页面通用结构 */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.page-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.page-desc {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.panel {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.panel-header h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.panel-body {
+  padding: 16px 18px;
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+.text-secondary {
+  color: var(--text-secondary);
+}
+
+.mono {
+  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  font-size: 13px;
+}
+
+/* 让 Element Plus 表格更紧凑、贴近业务系统 */
+.el-table {
+  --el-table-header-bg-color: #f7f9fc;
+  --el-table-header-text-color: #4a5564;
+  --el-table-row-hover-bg-color: #f7faff;
+  font-size: 13px;
+}
+
+.el-table th.el-table__cell {
+  font-weight: 600;
+}
+
+.el-tag {
+  font-weight: 500;
 }

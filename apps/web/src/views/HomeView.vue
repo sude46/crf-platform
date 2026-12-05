@@ -1,305 +1,353 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
+import {
+  SUBJECT_SEX_LABELS,
+  SUBJECT_STATUS_LABELS,
+  type SubjectStatus,
+  type TemplateStatus,
+} from '@crf/shared';
 import { getErrorMessage } from '@/api/http';
-import { listTemplates } from '@/api/templates';
+import { listSubjects, type SubjectSummary } from '@/api/subjects';
+import { listSubmissions } from '@/api/submissions';
+import {
+  listTemplates,
+  type TemplateSummary,
+} from '@/api/templates';
 
 const router = useRouter();
+
 const loading = ref(false);
-const templateCount = ref(0);
-const fieldCount = ref(0);
+const subjectTotal = ref(0);
+const enrolledTotal = ref(0);
+const draftTotal = ref(0);
+const submittedTotal = ref(0);
+const recentSubjects = ref<SubjectSummary[]>([]);
+const templates = ref<TemplateSummary[]>([]);
 
-const capabilities = [
-  {
-    title: '表单设计',
-    description: '可视化配置分组、字段、选项与显示规则，支持字段排序与多阶段归属。',
-  },
-  {
-    title: '版本管理',
-    description: '每次发布保留历史版本，后续新增字段不会改变已录入数据。',
-  },
-  {
-    title: '重复分组',
-    description: '并发症、检查等场景可按多条记录录入，适配复杂临床表单。',
-  },
-];
+const publishedTemplates = computed(() =>
+  templates.value.filter((item) => item.status === 'published'),
+);
 
-onMounted(async () => {
+const statusTypes: Record<SubjectStatus, 'info' | 'success' | 'warning' | 'danger'> = {
+  screening: 'info',
+  enrolled: 'success',
+  completed: 'warning',
+  withdrawn: 'danger',
+};
+
+const templateStatusLabels: Record<TemplateStatus, string> = {
+  draft: '草稿',
+  published: '已发布',
+  archived: '已归档',
+};
+
+const templateStatusTypes: Record<TemplateStatus, 'info' | 'success' | 'warning'> = {
+  draft: 'info',
+  published: 'success',
+  archived: 'warning',
+};
+
+const metrics = computed(() => [
+  { label: '受试者总数', value: subjectTotal.value },
+  { label: '已入组', value: enrolledTotal.value },
+  { label: '待提交记录', value: draftTotal.value },
+  { label: '已提交记录', value: submittedTotal.value },
+]);
+
+function formatDate(value: string | null): string {
+  if (!value) {
+    return '—';
+  }
+  return new Date(value).toLocaleString('zh-CN', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+}
+
+async function load(): Promise<void> {
   loading.value = true;
   try {
-    const templates = await listTemplates();
-    templateCount.value = templates.length;
-    fieldCount.value = templates.reduce(
-      (total, item) => total + item.fieldCount,
-      0,
-    );
+    const [all, enrolled, drafts, submitted, recent, templateList] =
+      await Promise.all([
+        listSubjects({ page: 1, pageSize: 1 }),
+        listSubjects({ status: 'enrolled', page: 1, pageSize: 1 }),
+        listSubmissions({ status: 'draft', page: 1, pageSize: 1 }),
+        listSubmissions({ status: 'submitted', page: 1, pageSize: 1 }),
+        listSubjects({ page: 1, pageSize: 6 }),
+        listTemplates(),
+      ]);
+    subjectTotal.value = all.total;
+    enrolledTotal.value = enrolled.total;
+    draftTotal.value = drafts.total;
+    submittedTotal.value = submitted.total;
+    recentSubjects.value = recent.items;
+    templates.value = templateList;
   } catch (error) {
     ElMessage.error(getErrorMessage(error, '概览数据加载失败'));
   } finally {
     loading.value = false;
   }
-});
-
-function goTemplates(): void {
-  void router.push('/templates');
 }
+
+function openSubject(row: SubjectSummary): void {
+  void router.push(`/subjects/${row.id}`);
+}
+
+function createSubject(): void {
+  void router.push({ path: '/subjects', query: { create: '1' } });
+}
+
+onMounted(load);
 </script>
 
 <template>
-  <div v-loading="loading" class="home">
-    <section class="hero">
-      <div class="hero-main">
-        <p class="hero-kicker">临床研究表单平台</p>
-        <h1>把纸质 CRF 变成可维护的电子表单</h1>
-        <p class="hero-desc">
-          自定义分组与字段、配置显示规则、按访视阶段采集数据。
-          新增字段不会影响已录入的历史记录。
-        </p>
-        <div class="hero-actions">
-          <el-button type="primary" size="large" @click="goTemplates">
-            管理表单模板
-          </el-button>
-          <el-button size="large" plain @click="goTemplates">
-            查看模板
-          </el-button>
-        </div>
+  <div v-loading="loading" class="page">
+    <div class="page-toolbar">
+      <p class="page-desc">
+        汇总当前项目的受试者与录入进度，快速进入日常采集工作。
+      </p>
+      <div class="toolbar-actions">
+        <el-button @click="router.push('/templates')">管理表单模板</el-button>
+        <el-button type="primary" @click="createSubject">新建受试者</el-button>
       </div>
-      <div class="hero-badge">
-        <span>访视阶段</span>
-        <strong>7</strong>
-        <small>入院至随访</small>
+    </div>
+
+    <section class="metrics">
+      <div v-for="item in metrics" :key="item.label" class="metric">
+        <span class="metric-label">{{ item.label }}</span>
+        <strong class="metric-value">{{ item.value }}</strong>
       </div>
     </section>
 
-    <section class="stats">
-      <article class="stat-card">
-        <span>表单模板</span>
-        <strong>{{ templateCount }}</strong>
-        <small>已创建模板数量</small>
-      </article>
-      <article class="stat-card">
-        <span>配置字段</span>
-        <strong>{{ fieldCount }}</strong>
-        <small>全部模板字段合计</small>
-      </article>
-      <article class="stat-card">
-        <span>录入记录</span>
-        <strong>0</strong>
-        <small>数据采集功能即将开放</small>
-      </article>
-    </section>
-
-    <section class="panel">
-      <div class="panel-header">
-        <h3>平台能力</h3>
-        <span>围绕临床研究表单设计</span>
-      </div>
-      <div class="capability-grid">
-        <article
-          v-for="item in capabilities"
-          :key="item.title"
-          class="capability-card"
+    <div class="overview-grid">
+      <section class="panel">
+        <header class="panel-header">
+          <h3>最近受试者</h3>
+          <el-button text type="primary" @click="router.push('/subjects')">
+            查看全部
+          </el-button>
+        </header>
+        <el-table
+          :data="recentSubjects"
+          class="recent-table"
+          :show-header="true"
+          @row-click="openSubject"
         >
-          <h4>{{ item.title }}</h4>
-          <p>{{ item.description }}</p>
-        </article>
-      </div>
-    </section>
+          <el-table-column prop="subjectNo" label="受试者编号" width="130">
+            <template #default="{ row }">
+              <span class="mono">{{ row.subjectNo }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="name" label="姓名" width="100" />
+          <el-table-column label="性别" width="70">
+            <template #default="{ row }">
+              {{ SUBJECT_SEX_LABELS[row.sex as keyof typeof SUBJECT_SEX_LABELS] }}
+            </template>
+          </el-table-column>
+          <el-table-column label="状态" width="96">
+            <template #default="{ row }">
+              <el-tag
+                size="small"
+                :type="statusTypes[row.status as SubjectStatus]"
+                effect="light"
+              >
+                {{ SUBJECT_STATUS_LABELS[row.status as SubjectStatus] }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column
+            prop="templateName"
+            label="表单模板"
+            min-width="150"
+            show-overflow-tooltip
+          />
+          <el-table-column label="更新时间" width="160">
+            <template #default="{ row }">
+              <span class="muted">{{ formatDate(row.updatedAt) }}</span>
+            </template>
+          </el-table-column>
+          <template #empty>
+            <div class="empty-block">
+              <span>暂无受试者，创建后即可开始录入。</span>
+              <el-button type="primary" size="small" @click="createSubject">
+                新建受试者
+              </el-button>
+            </div>
+          </template>
+        </el-table>
+      </section>
 
-    <section class="panel quick-panel">
-      <div>
-        <h3>从模板开始</h3>
-        <p>创建模板、配置字段，然后按访视阶段录入受试者数据。</p>
-      </div>
-      <el-button type="primary" @click="goTemplates">新建模板</el-button>
-    </section>
+      <section class="panel">
+        <header class="panel-header">
+          <h3>表单模板</h3>
+          <el-button text type="primary" @click="router.push('/templates')">
+            管理
+          </el-button>
+        </header>
+        <div class="template-list">
+          <div
+            v-for="template in publishedTemplates.slice(0, 4)"
+            :key="template.id"
+            class="template-row"
+            @click="router.push(`/designer/${template.id}`)"
+          >
+            <div class="template-main">
+              <strong>{{ template.name }}</strong>
+              <span>
+                v{{ template.currentVersion }} · {{ template.fieldCount }} 个字段
+              </span>
+            </div>
+            <el-tag
+              size="small"
+              :type="templateStatusTypes[template.status]"
+              effect="light"
+            >
+              {{ templateStatusLabels[template.status] }}
+            </el-tag>
+          </div>
+
+          <el-empty
+            v-if="publishedTemplates.length === 0"
+            description="还没有已发布的表单模板"
+            :image-size="70"
+          >
+            <el-button size="small" type="primary" @click="router.push('/templates')">
+              创建模板
+            </el-button>
+          </el-empty>
+        </div>
+      </section>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.home {
+.toolbar-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.metrics {
   display: grid;
-  gap: 20px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
 }
 
-.hero {
+.metric {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 28px;
-  padding: 34px;
-  border-radius: 20px;
-  color: #eaf2ff;
-  background:
-    radial-gradient(circle at 85% 15%, rgba(96, 165, 250, 0.4), transparent 46%),
-    linear-gradient(135deg, #0f2a52, #17457c);
+  flex-direction: column;
+  gap: 6px;
+  padding: 18px 22px;
+  border-right: 1px solid var(--border);
 }
 
-.hero-kicker {
-  margin: 0 0 10px;
-  color: #9cc3f5;
-  font-size: 13px;
-  letter-spacing: 0.5px;
+.metric:last-child {
+  border-right: 0;
 }
 
-.hero h1 {
-  margin: 0 0 14px;
-  font-size: 28px;
-  line-height: 1.35;
+.metric-label {
+  color: var(--text-secondary);
+  font-size: 12px;
 }
 
-.hero-desc {
-  max-width: 640px;
-  margin: 0;
-  color: rgba(234, 242, 255, 0.78);
-  font-size: 14px;
-  line-height: 1.8;
+.metric-value {
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--text);
 }
 
-.hero-actions {
-  display: flex;
-  gap: 10px;
-  margin-top: 22px;
+.overview-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2.1fr) minmax(280px, 1fr);
+  gap: 16px;
+  align-items: start;
 }
 
-.hero-badge {
+.recent-table {
+  width: 100%;
+  cursor: pointer;
+}
+
+.empty-block {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  min-width: 120px;
-  padding: 20px 24px;
-  border: 1px solid rgba(234, 242, 255, 0.2);
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.08);
-}
-
-.hero-badge span,
-.hero-badge small {
-  color: rgba(234, 242, 255, 0.62);
-  font-size: 11px;
-}
-
-.hero-badge strong {
-  font-size: 32px;
-  color: #ffffff;
-}
-
-.stats {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-}
-
-.stat-card {
-  display: grid;
-  gap: 6px;
-  padding: 20px 22px;
-  border: 1px solid #e6edf6;
-  border-radius: 16px;
-  background: #ffffff;
-}
-
-.stat-card span {
-  color: #6b7c93;
+  gap: 10px;
+  padding: 18px 0;
+  color: var(--text-muted);
   font-size: 13px;
 }
 
-.stat-card strong {
-  font-size: 28px;
-  color: #10233f;
+.template-list {
+  padding: 8px 0;
 }
 
-.stat-card small {
-  color: #9aa8ba;
-  font-size: 12px;
-}
-
-.panel {
-  padding: 24px;
-  border: 1px solid #e6edf6;
-  border-radius: 18px;
-  background: #ffffff;
-}
-
-.panel-header {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  margin-bottom: 18px;
-}
-
-.panel-header h3 {
-  margin: 0;
-  font-size: 17px;
-  color: #10233f;
-}
-
-.panel-header span {
-  color: #9aa8ba;
-  font-size: 12px;
-}
-
-.capability-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
-}
-
-.capability-card {
-  padding: 18px;
-  border: 1px solid #eef3fa;
-  border-radius: 14px;
-  background: #fbfdff;
-}
-
-.capability-card h4 {
-  margin: 0 0 8px;
-  color: #10233f;
-  font-size: 14px;
-}
-
-.capability-card p {
-  margin: 0;
-  color: #6b7c93;
-  font-size: 12px;
-  line-height: 1.7;
-}
-
-.quick-panel {
+.template-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 24px;
+  gap: 12px;
+  padding: 12px 18px;
+  cursor: pointer;
+  border-bottom: 1px solid #f0f3f7;
 }
 
-.quick-panel h3 {
-  margin: 0 0 6px;
-  color: #10233f;
-  font-size: 16px;
+.template-row:last-child {
+  border-bottom: 0;
 }
 
-.quick-panel p {
-  margin: 0;
-  color: #8a99ad;
+.template-row:hover {
+  background: var(--surface-muted);
+}
+
+.template-main {
+  min-width: 0;
+}
+
+.template-main strong {
+  display: block;
   font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-@media (max-width: 900px) {
-  .hero {
-    flex-direction: column;
-    align-items: flex-start;
-  }
+.template-main span {
+  display: block;
+  margin-top: 3px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
 
-  .stats,
-  .capability-grid {
+@media (max-width: 1100px) {
+  .overview-grid {
     grid-template-columns: 1fr;
   }
+}
 
-  .quick-panel {
-    flex-direction: column;
-    align-items: flex-start;
+@media (max-width: 720px) {
+  .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .metric:nth-child(2) {
+    border-right: 0;
+  }
+
+  .metric:nth-child(1),
+  .metric:nth-child(2) {
+    border-bottom: 1px solid var(--border);
   }
 }
 </style>

@@ -619,7 +619,7 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   height: 100vh;
-  background: #f4f7fb;
+  background: var(--app-bg);
 }
 
 .designer-header {
@@ -628,7 +628,7 @@ onMounted(() => {
   justify-content: space-between;
   gap: 24px;
   padding: 14px 24px;
-  border-bottom: 1px solid #e6edf6;
+  border-bottom: 1px solid var(--border);
   background: #ffffff;
 }
 
@@ -652,7 +652,7 @@ onMounted(() => {
 .title-line h2 {
   margin: 0;
   font-size: 18px;
-  color: #10233f;
+  color: var(--text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -660,7 +660,7 @@ onMounted(() => {
 
 .title-block p {
   margin: 4px 0 0;
-  color: #8a99ad;
+  color: var(--text-muted);
   font-size: 12px;
 }
 
@@ -687,13 +687,13 @@ onMounted(() => {
 }
 
 .tree-panel {
-  border-right: 1px solid #e6edf6;
+  border-right: 1px solid var(--border);
 }
 
 .props-panel {
   padding: 20px;
   overflow-y: auto;
-  border-left: 1px solid #e6edf6;
+  border-left: 1px solid var(--border);
 }
 
 .panel-heading {
@@ -701,7 +701,7 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   padding: 16px 18px 12px;
-  color: #10233f;
+  color: var(--text);
   font-size: 13px;
   font-weight: 600;
 }
@@ -714,8 +714,8 @@ onMounted(() => {
 
 .section-node {
   margin-bottom: 12px;
-  border: 1px solid #eef3fa;
-  border-radius: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
   overflow: hidden;
 }
 
@@ -725,18 +725,18 @@ onMounted(() => {
   gap: 6px;
   padding: 10px 10px 10px 12px;
   cursor: pointer;
-  background: #fbfdff;
+  background: var(--surface-muted);
 }
 
 .section-row.active {
-  background: #eef5ff;
+  background: var(--primary-weak);
 }
 
 .section-title {
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  color: #1f2d3d;
+  color: var(--text);
   font-size: 13px;
   font-weight: 600;
   text-overflow: ellipsis;
@@ -773,15 +773,15 @@ onMounted(() => {
 }
 
 .field-row:hover {
-  background: #f6f9fe;
+  background: #f5f7fa;
 }
 
 .field-row.active {
-  background: #e8f1ff;
+  background: var(--primary-weak);
 }
 
 .drag-dot {
-  color: #c3cfdf;
+  color: var(--border-strong);
   font-size: 10px;
   letter-spacing: -1px;
   cursor: grab;
@@ -791,20 +791,20 @@ onMounted(() => {
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  color: #51637a;
+  color: var(--text-secondary);
   font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .field-type {
-  color: #a7b3c4;
+  color: var(--text-muted);
   font-size: 10px;
 }
 
 .empty-fields {
   margin: 4px 8px 6px;
-  color: #a7b3c4;
+  color: var(--text-muted);
   font-size: 11px;
 }
 
@@ -832,12 +832,12 @@ onMounted(() => {
 }
 
 .toolbar-title strong {
-  color: #10233f;
+  color: var(--text);
   font-size: 14px;
 }
 
 .toolbar-title span {
-  color: #a7b3c4;
+  color: var(--text-muted);
   font-size: 12px;
 }
 
@@ -859,7 +859,7 @@ onMounted(() => {
 .section-props h3 {
   margin: 0 0 16px;
   font-size: 15px;
-  color: #10233f;
+  color: var(--text);
 }
 
 .full {
@@ -869,14 +869,14 @@ onMounted(() => {
 .prop-help {
   width: 100%;
   margin: 6px 0 0;
-  color: #9aa8ba;
+  color: var(--text-muted);
   font-size: 11px;
   line-height: 1.5;
 }
 
 .publish-summary {
   margin: 0 0 14px;
-  color: #6b7c93;
+  color: var(--text-secondary);
   font-size: 13px;
   line-height: 1.7;
 }
@@ -884,27 +884,27 @@ onMounted(() => {
 .version-item {
   padding: 14px 16px;
   margin-bottom: 10px;
-  border: 1px solid #eef3fa;
-  border-radius: 12px;
-  background: #fbfdff;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-muted);
 }
 
 .version-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  color: #10233f;
+  color: var(--text);
   font-size: 14px;
 }
 
 .version-head span {
-  color: #9aa8ba;
+  color: var(--text-muted);
   font-size: 11px;
 }
 
 .version-item p {
   margin: 6px 0;
-  color: #6b7c93;
+  color: var(--text-secondary);
   font-size: 12px;
 }
 
@@ -912,7 +912,7 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  color: #9aa8ba;
+  color: var(--text-muted);
   font-size: 11px;
 }
 

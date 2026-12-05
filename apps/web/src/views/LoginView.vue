@@ -12,7 +12,7 @@ const auth = useAuthStore();
 const formRef = ref<FormInstance>();
 const loading = ref(false);
 const form = reactive({
-  email: 'admin@crf.local',
+  email: '',
   password: '',
 });
 
@@ -53,194 +53,123 @@ async function submit(): Promise<void> {
 
 <template>
   <div class="login-page">
-    <section class="brand-panel">
-      <div class="brand-mark">CRF</div>
-      <h1>临床研究表单平台</h1>
-      <p class="brand-desc">
-        自定义表单模板、动态字段、版本兼容与数据联动，
-        面向复杂临床研究场景的录入系统。
-      </p>
-      <ul class="feature-list">
-        <li>表单模板与录入数据分离</li>
-        <li>新增字段不影响历史数据</li>
-        <li>条件显隐与数据域校验</li>
-        <li>可重复分组与多阶段随访</li>
-      </ul>
-    </section>
-
-    <section class="form-panel">
-      <div class="form-card">
-        <h2>登录系统</h2>
-        <p class="form-subtitle">使用分配给你的账号登录</p>
-
-        <el-form
-          ref="formRef"
-          :model="form"
-          :rules="rules"
-          label-position="top"
-          size="large"
-          @submit.prevent="submit"
-        >
-          <el-form-item label="邮箱" prop="email">
-            <el-input
-              v-model="form.email"
-              placeholder="请输入邮箱"
-              autocomplete="username"
-            />
-          </el-form-item>
-          <el-form-item label="密码" prop="password">
-            <el-input
-              v-model="form.password"
-              type="password"
-              show-password
-              placeholder="请输入密码"
-              autocomplete="current-password"
-              @keyup.enter="submit"
-            />
-          </el-form-item>
-          <el-button
-            class="submit-button"
-            type="primary"
-            native-type="submit"
-            :loading="loading"
-          >
-            登录
-          </el-button>
-        </el-form>
-
-        <p class="hint">
-          首次启动会自动创建管理员账号，账号信息见项目 README。
-        </p>
+    <div class="login-card">
+      <div class="brand">
+        <span class="brand-mark">CRF</span>
+        <div>
+          <h1>临床研究表单</h1>
+          <p>数据采集平台</p>
+        </div>
       </div>
-    </section>
+
+      <p class="login-desc">登录后管理受试者、按访视阶段录入并导出研究数据。</p>
+
+      <el-form
+        ref="formRef"
+        :model="form"
+        :rules="rules"
+        label-position="top"
+        @submit.prevent="submit"
+      >
+        <el-form-item label="邮箱" prop="email">
+          <el-input
+            v-model="form.email"
+            placeholder="请输入邮箱"
+            autocomplete="username"
+          />
+        </el-form-item>
+        <el-form-item label="密码" prop="password">
+          <el-input
+            v-model="form.password"
+            type="password"
+            show-password
+            placeholder="请输入密码"
+            autocomplete="current-password"
+            @keyup.enter="submit"
+          />
+        </el-form-item>
+        <el-button
+          class="submit-button"
+          type="primary"
+          native-type="submit"
+          :loading="loading"
+        >
+          登录
+        </el-button>
+      </el-form>
+
+      <p class="login-hint">账号由系统管理员分配，如无法登录请联系管理员。</p>
+    </div>
   </div>
 </template>
 
 <style scoped>
 .login-page {
-  display: grid;
-  grid-template-columns: minmax(360px, 1.1fr) minmax(360px, 0.9fr);
-  min-height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 24px;
+  background: var(--app-bg);
 }
 
-.brand-panel {
+.login-card {
+  width: 400px;
+  max-width: 100%;
+  padding: 32px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 10px 30px rgba(28, 36, 48, 0.06);
+}
+
+.brand {
   display: flex;
-  flex-direction: column;
-  justify-content: center;
-  padding: 64px clamp(32px, 7vw, 96px);
-  color: #eaf2ff;
-  background:
-    radial-gradient(circle at 20% 10%, rgba(96, 165, 250, 0.35), transparent 45%),
-    linear-gradient(145deg, #0f2a52 0%, #123b6d 55%, #0b2444 100%);
+  align-items: center;
+  gap: 12px;
 }
 
 .brand-mark {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 64px;
-  height: 64px;
-  margin-bottom: 28px;
-  border-radius: 16px;
-  color: #0f2a52;
-  font-size: 22px;
-  font-weight: 800;
-  letter-spacing: 1px;
-  background: #eaf2ff;
+  width: 40px;
+  height: 40px;
+  border-radius: 6px;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  background: var(--primary);
 }
 
-.brand-panel h1 {
-  margin: 0 0 16px;
-  font-size: clamp(28px, 3vw, 40px);
-  line-height: 1.2;
-}
-
-.brand-desc {
-  max-width: 460px;
-  margin: 0 0 32px;
-  color: rgba(234, 242, 255, 0.78);
-  font-size: 15px;
-  line-height: 1.8;
-}
-
-.feature-list {
-  display: grid;
-  gap: 12px;
+.brand h1 {
   margin: 0;
-  padding: 0;
-  list-style: none;
+  font-size: 18px;
+  font-weight: 600;
 }
 
-.feature-list li {
-  position: relative;
-  padding-left: 20px;
-  color: rgba(234, 242, 255, 0.9);
-  font-size: 14px;
+.brand p {
+  margin: 2px 0 0;
+  color: var(--text-muted);
+  font-size: 12px;
 }
 
-.feature-list li::before {
-  content: '';
-  position: absolute;
-  top: 7px;
-  left: 0;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #60a5fa;
-}
-
-.form-panel {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 48px 24px;
-  background: #f4f7fb;
-}
-
-.form-card {
-  width: min(420px, 100%);
-  padding: 40px 36px;
-  border: 1px solid #e6edf6;
-  border-radius: 20px;
-  background: #ffffff;
-  box-shadow: 0 20px 60px rgba(15, 42, 82, 0.08);
-}
-
-.form-card h2 {
-  margin: 0 0 8px;
-  font-size: 26px;
-  color: #10233f;
-}
-
-.form-subtitle {
-  margin: 0 0 28px;
-  color: #7a8aa0;
-  font-size: 14px;
+.login-desc {
+  margin: 20px 0 22px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
 }
 
 .submit-button {
   width: 100%;
-  margin-top: 8px;
+  margin-top: 4px;
 }
 
-.hint {
-  margin: 20px 0 0;
-  color: #9aa8ba;
+.login-hint {
+  margin: 18px 0 0;
+  color: var(--text-muted);
   font-size: 12px;
   line-height: 1.6;
-}
-
-@media (max-width: 900px) {
-  .login-page {
-    grid-template-columns: 1fr;
-  }
-
-  .brand-panel {
-    display: none;
-  }
-
-  .form-panel {
-    min-height: 100vh;
-  }
 }
 </style>

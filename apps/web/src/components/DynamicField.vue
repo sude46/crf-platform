@@ -141,19 +141,19 @@ const value = computed<any>({
 
 .unit {
   flex-shrink: 0;
-  color: #6b7c93;
+  color: var(--text-secondary);
   font-size: 12px;
 }
 
 .field-help {
   width: 100%;
   margin: 4px 0 0;
-  color: #9aa8ba;
+  color: var(--text-muted);
   font-size: 12px;
 }
 
 .unsupported {
-  color: #9aa8ba;
+  color: var(--text-muted);
   font-size: 13px;
 }
 </style>

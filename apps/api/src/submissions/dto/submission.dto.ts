@@ -34,6 +34,14 @@ export class UpdateSubmissionDto {
   data: Record<string, unknown>;
 }
 
+export class ReopenSubmissionDto {
+  @ApiProperty({ description: '撤回原因，必填并留痕' })
+  @IsString()
+  @MinLength(2, { message: '请填写撤回原因（至少 2 个字）' })
+  @MaxLength(200, { message: '撤回原因最多 200 个字符' })
+  reason: string;
+}
+
 export class ListSubmissionsQuery {
   @ApiPropertyOptional()
   @IsOptional()

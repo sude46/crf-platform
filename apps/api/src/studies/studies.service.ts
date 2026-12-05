@@ -1,4 +1,8 @@
-import type { StudyStatus } from '@crf/shared';
+import {
+  STUDY_STATUS_LABELS,
+  type AuthUser,
+  type StudyStatus,
+} from '@crf/shared';
 import {
   BadRequestException,
   Injectable,
@@ -6,6 +10,10 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
+import {
+  AuditService,
+  type AuditFieldChange,
+} from '../audit/audit.service';
 import { Subject } from '../subjects/subject.schema';
 import { CreateStudyDto, UpdateStudyDto } from './dto/study.dto';
 import { Study, StudyDocument } from './study.schema';
@@ -42,6 +50,7 @@ export class StudiesService {
     private readonly studyModel: Model<Study>,
     @InjectModel(Subject.name)
     private readonly subjectModel: Model<Subject>,
+    private readonly auditService: AuditService,
   ) {}
 
   private normalizeDays(days?: number[]): number[] {
@@ -124,7 +133,7 @@ export class StudiesService {
     }
   }
 
-  async create(dto: CreateStudyDto, userId: string): Promise<StudyDetail> {
+  async create(dto: CreateStudyDto, user: AuthUser): Promise<StudyDetail> {
     const code = dto.code.trim();
     await this.assertCodeAvailable(code);
     const document = await this.studyModel.create({
@@ -135,18 +144,43 @@ export class StudiesService {
       startDate: dto.startDate ?? '',
       endDate: dto.endDate ?? '',
       followUpDays: this.normalizeDays(dto.followUpDays),
-      createdBy: userId,
-      updatedBy: userId,
+      createdBy: user.id,
+      updatedBy: user.id,
     });
+    await this.auditService.record(
+      {
+        action: 'study.create',
+        entityType: 'study',
+        entityId: document._id.toString(),
+        operator: user,
+      },
+      [
+        {
+          path: 'code',
+          label: '项目编号',
+          oldValue: '',
+          newValue: document.code,
+        },
+      ],
+    );
     return this.toSummary(document, 0);
   }
 
   async update(
     id: string,
     dto: UpdateStudyDto,
-    userId: string,
+    user: AuthUser,
   ): Promise<StudyDetail> {
     const document = await this.findDocument(id);
+    const before = {
+      name: document.name,
+      code: document.code,
+      description: document.description,
+      status: document.status,
+      startDate: document.startDate,
+      endDate: document.endDate,
+      followUpDays: [...(document.followUpDays ?? [])].join(' / '),
+    };
     if (dto.code !== undefined) {
       const code = dto.code.trim();
       await this.assertCodeAvailable(code, id);
@@ -170,18 +204,85 @@ export class StudiesService {
     if (dto.followUpDays !== undefined) {
       document.followUpDays = this.normalizeDays(dto.followUpDays);
     }
-    document.updatedBy = userId;
+    document.updatedBy = user.id;
     await document.save();
+
+    const labels: Record<string, string> = {
+      name: '项目名称',
+      code: '项目编号',
+      description: '项目说明',
+      status: '项目状态',
+      startDate: '开始日期',
+      endDate: '结束日期',
+      followUpDays: '随访计划',
+    };
+    const after: Record<string, unknown> = {
+      name: document.name,
+      code: document.code,
+      description: document.description,
+      status:
+        STUDY_STATUS_LABELS[document.status as StudyStatus] ?? document.status,
+      startDate: document.startDate,
+      endDate: document.endDate,
+      followUpDays: [...(document.followUpDays ?? [])].join(' / '),
+    };
+    const beforeFormatted: Record<string, unknown> = {
+      ...before,
+      status: STUDY_STATUS_LABELS[before.status as StudyStatus] ?? before.status,
+    };
+    const changes: AuditFieldChange[] = [];
+    for (const [key, label] of Object.entries(labels)) {
+      if (
+        JSON.stringify(beforeFormatted[key] ?? '') ===
+        JSON.stringify(after[key] ?? '')
+      ) {
+        continue;
+      }
+      changes.push({
+        path: key,
+        label,
+        oldValue: beforeFormatted[key] ?? '',
+        newValue: after[key] ?? '',
+      });
+    }
+    if (changes.length > 0) {
+      await this.auditService.record(
+        {
+          action: 'study.update',
+          entityType: 'study',
+          entityId: document._id.toString(),
+          operator: user,
+        },
+        changes,
+      );
+    }
+
     const counts = await this.countSubjects([id]);
     return this.toSummary(document, counts.get(id) ?? 0);
   }
 
-  async remove(id: string): Promise<void> {
+  async remove(id: string, user: AuthUser): Promise<void> {
     const document = await this.findDocument(id);
     const count = await this.subjectModel.countDocuments({ studyId: id }).exec();
     if (count > 0) {
       throw new BadRequestException('该研究项目下仍有受试者，无法删除');
     }
+    await this.auditService.record(
+      {
+        action: 'study.delete',
+        entityType: 'study',
+        entityId: document._id.toString(),
+        operator: user,
+      },
+      [
+        {
+          path: 'code',
+          label: '项目编号',
+          oldValue: document.code,
+          newValue: '',
+        },
+      ],
+    );
     await document.deleteOne();
   }
 }

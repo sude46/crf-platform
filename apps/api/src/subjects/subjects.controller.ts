@@ -13,6 +13,8 @@ import {
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RequirePermissions } from '../auth/permissions.decorator';
+import { PermissionsGuard } from '../auth/permissions.guard';
 import {
   CreateSubjectDto,
   ListSubjectsQuery,
@@ -26,7 +28,7 @@ import {
 
 @ApiTags('subjects')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, PermissionsGuard)
 @Controller('subjects')
 export class SubjectsController {
   constructor(private readonly subjectsService: SubjectsService) {}
@@ -38,12 +40,13 @@ export class SubjectsController {
   }
 
   @Post()
+  @RequirePermissions('subject:write')
   @ApiOperation({ summary: '创建受试者' })
   create(
     @Body() dto: CreateSubjectDto,
     @CurrentUser() user: AuthUser,
   ): Promise<SubjectDetail> {
-    return this.subjectsService.create(dto, user.id);
+    return this.subjectsService.create(dto, user);
   }
 
   @Get(':id')
@@ -53,19 +56,24 @@ export class SubjectsController {
   }
 
   @Patch(':id')
+  @RequirePermissions('subject:write')
   @ApiOperation({ summary: '更新受试者信息' })
   update(
     @Param('id') id: string,
     @Body() dto: UpdateSubjectDto,
     @CurrentUser() user: AuthUser,
   ): Promise<SubjectDetail> {
-    return this.subjectsService.update(id, dto, user.id);
+    return this.subjectsService.update(id, dto, user);
   }
 
   @Delete(':id')
+  @RequirePermissions('subject:delete')
   @ApiOperation({ summary: '删除受试者及其录入数据' })
-  async remove(@Param('id') id: string): Promise<{ ok: boolean }> {
-    await this.subjectsService.remove(id);
+  async remove(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthUser,
+  ): Promise<{ ok: boolean }> {
+    await this.subjectsService.remove(id, user);
     return { ok: true };
   }
 }

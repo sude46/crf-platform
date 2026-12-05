@@ -12,6 +12,8 @@ import {
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RequirePermissions } from '../auth/permissions.decorator';
+import { PermissionsGuard } from '../auth/permissions.guard';
 import { CreateStudyDto, UpdateStudyDto } from './dto/study.dto';
 import {
   StudiesService,
@@ -21,7 +23,7 @@ import {
 
 @ApiTags('studies')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, PermissionsGuard)
 @Controller('studies')
 export class StudiesController {
   constructor(private readonly studiesService: StudiesService) {}
@@ -33,12 +35,13 @@ export class StudiesController {
   }
 
   @Post()
+  @RequirePermissions('study:write')
   @ApiOperation({ summary: '新建研究项目' })
   create(
     @Body() dto: CreateStudyDto,
     @CurrentUser() user: AuthUser,
   ): Promise<StudyDetail> {
-    return this.studiesService.create(dto, user.id);
+    return this.studiesService.create(dto, user);
   }
 
   @Get(':id')
@@ -48,19 +51,24 @@ export class StudiesController {
   }
 
   @Patch(':id')
+  @RequirePermissions('study:write')
   @ApiOperation({ summary: '更新研究项目' })
   update(
     @Param('id') id: string,
     @Body() dto: UpdateStudyDto,
     @CurrentUser() user: AuthUser,
   ): Promise<StudyDetail> {
-    return this.studiesService.update(id, dto, user.id);
+    return this.studiesService.update(id, dto, user);
   }
 
   @Delete(':id')
+  @RequirePermissions('study:delete')
   @ApiOperation({ summary: '删除研究项目' })
-  async remove(@Param('id') id: string): Promise<{ ok: boolean }> {
-    await this.studiesService.remove(id);
+  async remove(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthUser,
+  ): Promise<{ ok: boolean }> {
+    await this.studiesService.remove(id, user);
     return { ok: true };
   }
 }

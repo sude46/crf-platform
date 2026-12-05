@@ -14,10 +14,13 @@ import {
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RequirePermissions } from '../auth/permissions.decorator';
+import { PermissionsGuard } from '../auth/permissions.guard';
 import {
   EntryQuery,
   ExportSubmissionsQuery,
   ListSubmissionsQuery,
+  ReopenSubmissionDto,
   SaveSubmissionDto,
   UpdateSubmissionDto,
 } from './dto/submission.dto';
@@ -30,7 +33,7 @@ import {
 
 @ApiTags('submissions')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, PermissionsGuard)
 @Controller('submissions')
 export class SubmissionsController {
   constructor(private readonly submissionsService: SubmissionsService) {}
@@ -56,12 +59,13 @@ export class SubmissionsController {
   }
 
   @Put()
+  @RequirePermissions('submission:write')
   @ApiOperation({ summary: '保存阶段录入草稿' })
   save(
     @Body() dto: SaveSubmissionDto,
     @CurrentUser() user: AuthUser,
   ): Promise<SubmissionDetail> {
-    return this.submissionsService.save(dto, user.id);
+    return this.submissionsService.save(dto, user);
   }
 
   @Get(':id')
@@ -71,30 +75,34 @@ export class SubmissionsController {
   }
 
   @Patch(':id')
+  @RequirePermissions('submission:write')
   @ApiOperation({ summary: '更新录入草稿' })
   update(
     @Param('id') id: string,
     @Body() dto: UpdateSubmissionDto,
     @CurrentUser() user: AuthUser,
   ): Promise<SubmissionDetail> {
-    return this.submissionsService.update(id, dto, user.id);
+    return this.submissionsService.update(id, dto, user);
   }
 
   @Post(':id/submit')
+  @RequirePermissions('submission:submit')
   @ApiOperation({ summary: '提交阶段数据' })
   submit(
     @Param('id') id: string,
     @CurrentUser() user: AuthUser,
   ): Promise<SubmissionDetail> {
-    return this.submissionsService.submit(id, user.id);
+    return this.submissionsService.submit(id, user);
   }
 
   @Post(':id/reopen')
-  @ApiOperation({ summary: '撤回已提交数据' })
+  @RequirePermissions('submission:reopen')
+  @ApiOperation({ summary: '撤回已提交数据（需填写原因）' })
   reopen(
     @Param('id') id: string,
+    @Body() dto: ReopenSubmissionDto,
     @CurrentUser() user: AuthUser,
   ): Promise<SubmissionDetail> {
-    return this.submissionsService.reopen(id, user.id);
+    return this.submissionsService.reopen(id, dto, user);
   }
 }

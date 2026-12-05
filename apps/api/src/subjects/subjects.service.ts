@@ -1,6 +1,9 @@
 import {
   FOLLOWUP_STAGES,
   STAGES,
+  SUBJECT_SEX_LABELS,
+  SUBJECT_STATUS_LABELS,
+  type AuthUser,
   type FollowUpPlanItem,
   type FollowUpStage,
   type FollowUpStatus,
@@ -17,6 +20,10 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
+import {
+  AuditService,
+  type AuditFieldChange,
+} from '../audit/audit.service';
 import {
   DataQueriesService,
   type DataQueryItem,
@@ -116,7 +123,53 @@ export class SubjectsService {
     private readonly templatesService: TemplatesService,
     private readonly studiesService: StudiesService,
     private readonly dataQueriesService: DataQueriesService,
+    private readonly auditService: AuditService,
   ) {}
+
+  /** 对比受试者字段快照，生成字段级变更用于审计。 */
+  private buildSubjectChanges(
+    before: Record<string, unknown>,
+    after: Record<string, unknown>,
+  ): AuditFieldChange[] {
+    const labels: Record<string, string> = {
+      name: '姓名',
+      sex: '性别',
+      birthDate: '出生日期',
+      phone: '联系电话',
+      status: '状态',
+      note: '备注',
+      studyName: '研究项目',
+      screeningDate: '筛选日期',
+      enrollmentDate: '入组日期',
+      withdrawalDate: '退出日期',
+    };
+
+    const format = (key: string, value: unknown): unknown => {
+      if (key === 'sex') {
+        return SUBJECT_SEX_LABELS[value as SubjectSex] ?? (value ?? '');
+      }
+      if (key === 'status') {
+        return SUBJECT_STATUS_LABELS[value as SubjectStatus] ?? (value ?? '');
+      }
+      return value ?? '';
+    };
+
+    const changes: AuditFieldChange[] = [];
+    for (const [key, label] of Object.entries(labels)) {
+      const oldValue = before[key];
+      const newValue = after[key];
+      if (JSON.stringify(oldValue ?? '') === JSON.stringify(newValue ?? '')) {
+        continue;
+      }
+      changes.push({
+        path: key,
+        label,
+        oldValue: format(key, oldValue),
+        newValue: format(key, newValue),
+      });
+    }
+    return changes;
+  }
 
   private toSummary(document: SubjectDocument): SubjectSummary {
     const timestamps = document as unknown as {
@@ -178,7 +231,8 @@ export class SubjectsService {
     }
   }
 
-  async create(dto: CreateSubjectDto, userId: string): Promise<SubjectDetail> {
+  async create(dto: CreateSubjectDto, user: AuthUser): Promise<SubjectDetail> {
+    const userId = user.id;
     const template = await this.templatesService.findOne(dto.templateId).catch(() => null);
     if (!template) {
       throw new BadRequestException('所选表单模板不存在');
@@ -221,6 +275,25 @@ export class SubjectsService {
       createdBy: userId,
       updatedBy: userId,
     });
+
+    await this.auditService.record(
+      {
+        action: 'subject.create',
+        entityType: 'subject',
+        entityId: created._id.toString(),
+        subjectId: created._id.toString(),
+        subjectNo: created.subjectNo,
+        operator: user,
+      },
+      [
+        {
+          path: 'subjectNo',
+          label: '受试者编号',
+          oldValue: '',
+          newValue: created.subjectNo,
+        },
+      ],
+    );
 
     return this.toDetail(created);
   }
@@ -420,9 +493,21 @@ export class SubjectsService {
   async update(
     id: string,
     dto: UpdateSubjectDto,
-    userId: string,
+    user: AuthUser,
   ): Promise<SubjectDetail> {
     const subject = await this.findDocument(id);
+    const before = {
+      name: subject.name,
+      sex: subject.sex,
+      birthDate: subject.birthDate,
+      phone: subject.phone,
+      status: subject.status,
+      note: subject.note,
+      studyName: subject.studyName,
+      screeningDate: subject.screeningDate,
+      enrollmentDate: subject.enrollmentDate,
+      withdrawalDate: subject.withdrawalDate,
+    };
     if (dto.name !== undefined) {
       subject.name = dto.name.trim();
     }
@@ -469,13 +554,57 @@ export class SubjectsService {
       subject.screeningDate ?? '',
       subject.enrollmentDate ?? '',
     );
-    subject.updatedBy = userId;
+    subject.updatedBy = user.id;
     await subject.save();
+    const after = {
+      name: subject.name,
+      sex: subject.sex,
+      birthDate: subject.birthDate,
+      phone: subject.phone,
+      status: subject.status,
+      note: subject.note,
+      studyName: subject.studyName,
+      screeningDate: subject.screeningDate,
+      enrollmentDate: subject.enrollmentDate,
+      withdrawalDate: subject.withdrawalDate,
+    };
+    const changes = this.buildSubjectChanges(before, after);
+    if (changes.length > 0) {
+      await this.auditService.record(
+        {
+          action: 'subject.update',
+          entityType: 'subject',
+          entityId: subject._id.toString(),
+          subjectId: subject._id.toString(),
+          subjectNo: subject.subjectNo,
+          operator: user,
+        },
+        changes,
+      );
+    }
     return this.toDetail(subject);
   }
 
-  async remove(id: string): Promise<void> {
+  async remove(id: string, user: AuthUser): Promise<void> {
     const subject = await this.findDocument(id);
+    await this.auditService.record(
+      {
+        action: 'subject.delete',
+        entityType: 'subject',
+        entityId: subject._id.toString(),
+        subjectId: subject._id.toString(),
+        subjectNo: subject.subjectNo,
+        operator: user,
+      },
+      [
+        {
+          path: 'subjectNo',
+          label: '受试者编号',
+          oldValue: subject.subjectNo,
+          newValue: '',
+        },
+      ],
+    );
     await Promise.all([
       this.submissionModel.deleteMany({ subjectId: id }).exec(),
       this.dataQueriesService.removeBySubject(id),

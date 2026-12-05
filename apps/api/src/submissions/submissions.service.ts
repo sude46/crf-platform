@@ -5,6 +5,7 @@ import {
   STAGE_LABELS,
   STAGES,
   validateSections,
+  type AuthUser,
   type FieldOption,
   type SectionSchema,
   type StageKey,
@@ -17,12 +18,17 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
+import {
+  AuditService,
+  type AuditFieldChange,
+} from '../audit/audit.service';
 import { Subject, SubjectDocument } from '../subjects/subject.schema';
 import { TemplatesService } from '../templates/templates.service';
 import {
   EntryQuery,
   ExportSubmissionsQuery,
   ListSubmissionsQuery,
+  ReopenSubmissionDto,
   SaveSubmissionDto,
   UpdateSubmissionDto,
 } from './dto/submission.dto';
@@ -41,6 +47,9 @@ export interface SubmissionDetail {
   data: Record<string, unknown>;
   updatedAt: string | null;
   submittedAt: string | null;
+  lastReopenReason: string;
+  lastReopenByName: string;
+  lastReopenedAt: string | null;
 }
 
 export interface PaginatedSubmissions {
@@ -109,6 +118,7 @@ export class SubmissionsService {
     @InjectModel(Subject.name)
     private readonly subjectModel: Model<Subject>,
     private readonly templatesService: TemplatesService,
+    private readonly auditService: AuditService,
   ) {}
 
   private async findDocument(id: string): Promise<SubmissionDocument> {
@@ -173,7 +183,33 @@ export class SubmissionsService {
       data: document.data ?? {},
       updatedAt: toIso(timestamps.updatedAt),
       submittedAt: toIso(document.submittedAt),
+      lastReopenReason: document.lastReopenReason ?? '',
+      lastReopenByName: document.lastReopenByName ?? '',
+      lastReopenedAt: toIso(document.lastReopenedAt),
     };
+  }
+
+  /** 对比提交数据快照，生成字段级变更，用于审计追踪。 */
+  private buildDataChanges(
+    sections: SectionSchema[],
+    before: Record<string, unknown>,
+    after: Record<string, unknown>,
+  ): AuditFieldChange[] {
+    const changes: AuditFieldChange[] = [];
+    for (const field of flattenFields(sections)) {
+      const oldValue = getByPath(before, field.path);
+      const newValue = getByPath(after, field.path);
+      if (JSON.stringify(oldValue ?? null) === JSON.stringify(newValue ?? null)) {
+        continue;
+      }
+      changes.push({
+        path: field.path,
+        label: field.label,
+        oldValue,
+        newValue,
+      });
+    }
+    return changes;
   }
 
   async list(query: ListSubmissionsQuery): Promise<PaginatedSubmissions> {
@@ -268,11 +304,16 @@ export class SubmissionsService {
     };
   }
 
-  async save(dto: SaveSubmissionDto, userId: string): Promise<SubmissionDetail> {
+  async save(dto: SaveSubmissionDto, user: AuthUser): Promise<SubmissionDetail> {
+    const userId = user.id;
     const subject = await this.subjectModel.findById(dto.subjectId).exec();
     if (!subject) {
       throw new NotFoundException('受试者不存在');
     }
+    const sections = await this.resolveSections(
+      subject.templateId,
+      subject.templateVersion,
+    ).catch(() => [] as SectionSchema[]);
 
     const existing = await this.submissionModel
       .findOne({ subjectId: dto.subjectId, stage: dto.stage })
@@ -282,9 +323,24 @@ export class SubmissionsService {
       if (existing.status === 'submitted') {
         throw new BadRequestException('该阶段已提交，如需修改请先撤回');
       }
+      const before = JSON.parse(
+        JSON.stringify(existing.data ?? {}),
+      ) as Record<string, unknown>;
       existing.data = dto.data;
       existing.updatedBy = userId;
       await existing.save();
+      await this.auditService.record(
+        {
+          action: 'submission.update',
+          entityType: 'submission',
+          entityId: existing._id.toString(),
+          subjectId: subject._id.toString(),
+          subjectNo: subject.subjectNo,
+          stage: existing.stage,
+          operator: user,
+        },
+        this.buildDataChanges(sections, before, existing.data ?? {}),
+      );
       return this.toDetail(existing, subject);
     }
 
@@ -298,35 +354,65 @@ export class SubmissionsService {
       createdBy: userId,
       updatedBy: userId,
     });
+    await this.auditService.record(
+      {
+        action: 'submission.create',
+        entityType: 'submission',
+        entityId: created._id.toString(),
+        subjectId: subject._id.toString(),
+        subjectNo: subject.subjectNo,
+        stage: created.stage,
+        operator: user,
+      },
+      this.buildDataChanges(sections, {}, created.data ?? {}),
+    );
     return this.toDetail(created, subject);
   }
 
   async update(
     id: string,
     dto: UpdateSubmissionDto,
-    userId: string,
+    user: AuthUser,
   ): Promise<SubmissionDetail> {
     const submission = await this.findDocument(id);
     if (submission.status === 'submitted') {
       throw new BadRequestException('该阶段已提交，如需修改请先撤回');
     }
+    const sections = await this.resolveSections(
+      submission.templateId,
+      submission.templateVersion,
+    ).catch(() => [] as SectionSchema[]);
+    const before = JSON.parse(
+      JSON.stringify(submission.data ?? {}),
+    ) as Record<string, unknown>;
     submission.data = dto.data;
-    submission.updatedBy = userId;
+    submission.updatedBy = user.id;
     await submission.save();
     const subject = await this.subjectModel
       .findById(submission.subjectId)
       .exec();
+    await this.auditService.record(
+      {
+        action: 'submission.update',
+        entityType: 'submission',
+        entityId: submission._id.toString(),
+        subjectId: submission.subjectId,
+        subjectNo: subject?.subjectNo ?? '',
+        stage: submission.stage,
+        operator: user,
+      },
+      this.buildDataChanges(sections, before, submission.data ?? {}),
+    );
     return this.toDetail(submission, subject ?? undefined);
   }
 
-  async submit(id: string, userId: string): Promise<SubmissionDetail> {
+  async submit(id: string, user: AuthUser): Promise<SubmissionDetail> {
     const submission = await this.findDocument(id);
+    const subject = await this.subjectModel
+      .findById(submission.subjectId)
+      .exec();
     if (submission.status === 'submitted') {
-      return this.toDetail(
-        submission,
-        (await this.subjectModel.findById(submission.subjectId).exec()) ??
-          undefined,
-      );
+      return this.toDetail(submission, subject ?? undefined);
     }
 
     const sections = await this.resolveSections(
@@ -346,24 +432,74 @@ export class SubmissionsService {
 
     submission.status = 'submitted';
     submission.submittedAt = new Date();
-    submission.updatedBy = userId;
+    submission.updatedBy = user.id;
     await submission.save();
 
-    const subject = await this.subjectModel
-      .findById(submission.subjectId)
-      .exec();
+    await this.auditService.record(
+      {
+        action: 'submission.submit',
+        entityType: 'submission',
+        entityId: submission._id.toString(),
+        subjectId: submission.subjectId,
+        subjectNo: subject?.subjectNo ?? '',
+        stage: submission.stage,
+        operator: user,
+      },
+      [
+        {
+          path: 'status',
+          label: '提交状态',
+          oldValue: 'draft',
+          newValue: 'submitted',
+        },
+      ],
+    );
+
     return this.toDetail(submission, subject ?? undefined);
   }
 
-  async reopen(id: string, userId: string): Promise<SubmissionDetail> {
+  async reopen(
+    id: string,
+    dto: ReopenSubmissionDto,
+    user: AuthUser,
+  ): Promise<SubmissionDetail> {
     const submission = await this.findDocument(id);
+    if (submission.status !== 'submitted') {
+      throw new BadRequestException('该阶段尚未提交，无需撤回');
+    }
+    const reason = dto.reason.trim();
     submission.status = 'draft';
     submission.submittedAt = null;
-    submission.updatedBy = userId;
+    submission.lastReopenReason = reason;
+    submission.lastReopenBy = user.id;
+    submission.lastReopenByName = user.name;
+    submission.lastReopenedAt = new Date();
+    submission.updatedBy = user.id;
     await submission.save();
+
     const subject = await this.subjectModel
       .findById(submission.subjectId)
       .exec();
+    await this.auditService.record(
+      {
+        action: 'submission.reopen',
+        entityType: 'submission',
+        entityId: submission._id.toString(),
+        subjectId: submission.subjectId,
+        subjectNo: subject?.subjectNo ?? '',
+        stage: submission.stage,
+        reason,
+        operator: user,
+      },
+      [
+        {
+          path: 'status',
+          label: '提交状态',
+          oldValue: 'submitted',
+          newValue: 'draft',
+        },
+      ],
+    );
     return this.toDetail(submission, subject ?? undefined);
   }
 

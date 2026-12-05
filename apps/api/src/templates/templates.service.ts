@@ -1,4 +1,5 @@
 import type {
+  AuthUser,
   FieldSchema,
   SectionSchema,
   StageKey,
@@ -12,6 +13,10 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
+import {
+  AuditService,
+  type AuditFieldChange,
+} from '../audit/audit.service';
 import {
   CreateTemplateDto,
   PublishTemplateDto,
@@ -264,6 +269,7 @@ export class TemplatesService implements OnModuleInit {
     private readonly templateModel: Model<Template>,
     @InjectModel(TemplateVersion.name)
     private readonly versionModel: Model<TemplateVersion>,
+    private readonly auditService: AuditService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -285,7 +291,16 @@ export class TemplatesService implements OnModuleInit {
       createdBy: 'system',
       updatedBy: 'system',
     });
-    await this.publish(created._id.toString(), 'system', '示例模板初始化');
+    await this.publish(
+      created._id.toString(),
+      {
+        id: 'system',
+        email: 'system@crf.local',
+        name: '系统初始化',
+        role: 'admin',
+      },
+      '示例模板初始化',
+    );
   }
 
   private async findDocument(id: string): Promise<TemplateDocument> {
@@ -335,7 +350,7 @@ export class TemplatesService implements OnModuleInit {
 
   async create(
     dto: CreateTemplateDto,
-    userId: string,
+    user: AuthUser,
   ): Promise<TemplateDetail> {
     const sections =
       dto.sections && dto.sections.length > 0
@@ -356,9 +371,25 @@ export class TemplatesService implements OnModuleInit {
       status: 'draft',
       currentVersion: 0,
       draftSections: sections,
-      createdBy: userId,
-      updatedBy: userId,
+      createdBy: user.id,
+      updatedBy: user.id,
     });
+    await this.auditService.record(
+      {
+        action: 'template.create',
+        entityType: 'template',
+        entityId: created._id.toString(),
+        operator: user,
+      },
+      [
+        {
+          path: 'name',
+          label: '模板名称',
+          oldValue: '',
+          newValue: created.name,
+        },
+      ],
+    );
     return this.toDetail(created);
   }
 
@@ -369,12 +400,16 @@ export class TemplatesService implements OnModuleInit {
   async update(
     id: string,
     dto: UpdateTemplateDto,
-    userId: string,
+    user: AuthUser,
   ): Promise<TemplateDetail> {
     const template = await this.findDocument(id);
     if (template.status === 'archived') {
       throw new BadRequestException('模板已归档，无法编辑');
     }
+    const changes: AuditFieldChange[] = [];
+    const beforeName = template.name;
+    const beforeDescription = template.description;
+    const beforeSectionCount = template.draftSections.length;
     if (dto.name !== undefined) {
       template.name = dto.name.trim();
     }
@@ -384,15 +419,50 @@ export class TemplatesService implements OnModuleInit {
     if (dto.sections !== undefined) {
       template.draftSections = dto.sections;
     }
+    if (template.name !== beforeName) {
+      changes.push({
+        path: 'name',
+        label: '模板名称',
+        oldValue: beforeName,
+        newValue: template.name,
+      });
+    }
+    if (template.description !== beforeDescription) {
+      changes.push({
+        path: 'description',
+        label: '模板说明',
+        oldValue: beforeDescription,
+        newValue: template.description,
+      });
+    }
+    if (template.draftSections.length !== beforeSectionCount) {
+      changes.push({
+        path: 'sections',
+        label: '分组数量',
+        oldValue: beforeSectionCount,
+        newValue: template.draftSections.length,
+      });
+    }
     template.draftUpdatedAt = new Date();
-    template.updatedBy = userId;
+    template.updatedBy = user.id;
     await template.save();
+    if (changes.length > 0) {
+      await this.auditService.record(
+        {
+          action: 'template.update',
+          entityType: 'template',
+          entityId: template._id.toString(),
+          operator: user,
+        },
+        changes,
+      );
+    }
     return this.toDetail(template);
   }
 
   async publish(
     id: string,
-    userId: string,
+    user: AuthUser,
     note = '',
   ): Promise<TemplateVersionDetail> {
     const template = await this.findDocument(id);
@@ -401,6 +471,7 @@ export class TemplatesService implements OnModuleInit {
       throw new BadRequestException('模板至少需要一个分组和一个字段才能发布');
     }
 
+    const previousVersion = template.currentVersion;
     const version = template.currentVersion + 1;
     const snapshot = JSON.parse(
       JSON.stringify(template.draftSections),
@@ -410,7 +481,7 @@ export class TemplatesService implements OnModuleInit {
       templateId: id,
       version,
       sections: snapshot,
-      publishedBy: userId,
+      publishedBy: user.id,
       note: note.trim(),
     });
 
@@ -418,8 +489,26 @@ export class TemplatesService implements OnModuleInit {
     template.status = 'published';
     template.lastPublishedAt = new Date();
     template.draftUpdatedAt = null;
-    template.updatedBy = userId;
+    template.updatedBy = user.id;
     await template.save();
+
+    await this.auditService.record(
+      {
+        action: 'template.publish',
+        entityType: 'template',
+        entityId: template._id.toString(),
+        reason: note.trim(),
+        operator: user,
+      },
+      [
+        {
+          path: 'version',
+          label: '模板版本',
+          oldValue: previousVersion > 0 ? `v${previousVersion}` : '未发布',
+          newValue: `v${version}`,
+        },
+      ],
+    );
 
     return this.toVersionDetail(created);
   }

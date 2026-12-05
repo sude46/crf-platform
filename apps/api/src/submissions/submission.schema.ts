@@ -45,6 +45,18 @@ export class Submission {
 
   @Prop({ type: Date, default: null })
   submittedAt: Date | null;
+
+  @Prop({ type: String, default: '' })
+  lastReopenReason: string;
+
+  @Prop({ default: '' })
+  lastReopenBy: string;
+
+  @Prop({ default: '' })
+  lastReopenByName: string;
+
+  @Prop({ type: Date, default: null })
+  lastReopenedAt: Date | null;
 }
 
 export type SubmissionDocument = HydratedDocument<Submission>;

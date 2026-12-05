@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
+import { AuditService } from '../audit/audit.service';
 import { Submission } from '../submissions/submission.schema';
 import { Subject } from '../subjects/subject.schema';
 import {
@@ -13,7 +14,7 @@ import {
   ResolveDataQueryDto,
 } from './dto/data-query.dto';
 import { DataQuery, DataQueryDocument } from './data-query.schema';
-import type { DataQueryStatus, StageKey } from '@crf/shared';
+import type { AuthUser, DataQueryStatus, StageKey } from '@crf/shared';
 
 export interface DataQueryItem {
   id: string;
@@ -49,7 +50,16 @@ export class DataQueriesService {
     private readonly subjectModel: Model<Subject>,
     @InjectModel(Submission.name)
     private readonly submissionModel: Model<Submission>,
+    private readonly auditService: AuditService,
   ) {}
+
+  private async findSubjectNo(subjectId: string): Promise<string> {
+    const subject = await this.subjectModel
+      .findById(subjectId)
+      .select('subjectNo')
+      .exec();
+    return subject?.subjectNo ?? '';
+  }
 
   private toItem(document: DataQueryDocument): DataQueryItem {
     const timestamps = document as unknown as { createdAt?: Date };
@@ -98,7 +108,7 @@ export class DataQueriesService {
     return documents.map((document) => this.toItem(document));
   }
 
-  async create(dto: CreateDataQueryDto, user: { id: string; name: string }): Promise<DataQueryItem> {
+  async create(dto: CreateDataQueryDto, user: AuthUser): Promise<DataQueryItem> {
     const subject = await this.subjectModel.findById(dto.subjectId).exec();
     if (!subject) {
       throw new NotFoundException('受试者不存在');
@@ -123,13 +133,32 @@ export class DataQueriesService {
       resolvedBy: '',
       resolvedByName: '',
     });
+    await this.auditService.record(
+      {
+        action: 'query.create',
+        entityType: 'query',
+        entityId: created._id.toString(),
+        subjectId: created.subjectId,
+        subjectNo: subject.subjectNo,
+        stage: created.stage,
+        operator: user,
+      },
+      [
+        {
+          path: 'message',
+          label: '质疑内容',
+          oldValue: '',
+          newValue: created.message,
+        },
+      ],
+    );
     return this.toItem(created);
   }
 
   async resolve(
     id: string,
     dto: ResolveDataQueryDto,
-    user: { id: string; name: string },
+    user: AuthUser,
   ): Promise<DataQueryItem> {
     const document = await this.findDocument(id);
     if (document.status === 'resolved') {
@@ -141,10 +170,35 @@ export class DataQueriesService {
     document.resolvedBy = user.id;
     document.resolvedByName = user.name;
     await document.save();
+    await this.auditService.record(
+      {
+        action: 'query.resolve',
+        entityType: 'query',
+        entityId: document._id.toString(),
+        subjectId: document.subjectId,
+        subjectNo: await this.findSubjectNo(document.subjectId),
+        stage: document.stage,
+        operator: user,
+      },
+      [
+        {
+          path: 'status',
+          label: '质疑状态',
+          oldValue: '待处理',
+          newValue: '已解决',
+        },
+        {
+          path: 'resolution',
+          label: '处理说明',
+          oldValue: '',
+          newValue: document.resolution,
+        },
+      ],
+    );
     return this.toItem(document);
   }
 
-  async reopen(id: string): Promise<DataQueryItem> {
+  async reopen(id: string, user: AuthUser): Promise<DataQueryItem> {
     const document = await this.findDocument(id);
     document.status = 'open';
     document.resolution = '';
@@ -152,6 +206,25 @@ export class DataQueriesService {
     document.resolvedBy = '';
     document.resolvedByName = '';
     await document.save();
+    await this.auditService.record(
+      {
+        action: 'query.reopen',
+        entityType: 'query',
+        entityId: document._id.toString(),
+        subjectId: document.subjectId,
+        subjectNo: await this.findSubjectNo(document.subjectId),
+        stage: document.stage,
+        operator: user,
+      },
+      [
+        {
+          path: 'status',
+          label: '质疑状态',
+          oldValue: '已解决',
+          newValue: '待处理',
+        },
+      ],
+    );
     return this.toItem(document);
   }
 

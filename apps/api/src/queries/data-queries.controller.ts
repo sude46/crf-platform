@@ -11,6 +11,8 @@ import {
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RequirePermissions } from '../auth/permissions.decorator';
+import { PermissionsGuard } from '../auth/permissions.guard';
 import {
   CreateDataQueryDto,
   ListDataQueryQuery,
@@ -23,7 +25,7 @@ import {
 
 @ApiTags('queries')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, PermissionsGuard)
 @Controller('queries')
 export class DataQueriesController {
   constructor(private readonly dataQueriesService: DataQueriesService) {}
@@ -35,6 +37,7 @@ export class DataQueriesController {
   }
 
   @Post()
+  @RequirePermissions('query:write')
   @ApiOperation({ summary: '发起数据质疑' })
   create(
     @Body() dto: CreateDataQueryDto,
@@ -44,6 +47,7 @@ export class DataQueriesController {
   }
 
   @Post(':id/resolve')
+  @RequirePermissions('query:resolve')
   @ApiOperation({ summary: '解决数据质疑' })
   resolve(
     @Param('id') id: string,
@@ -54,8 +58,12 @@ export class DataQueriesController {
   }
 
   @Post(':id/reopen')
+  @RequirePermissions('query:resolve')
   @ApiOperation({ summary: '重新打开数据质疑' })
-  reopen(@Param('id') id: string): Promise<DataQueryItem> {
-    return this.dataQueriesService.reopen(id);
+  reopen(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthUser,
+  ): Promise<DataQueryItem> {
+    return this.dataQueriesService.reopen(id, user);
   }
 }

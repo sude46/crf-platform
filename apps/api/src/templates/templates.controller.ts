@@ -16,6 +16,8 @@ import {
 } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RequirePermissions } from '../auth/permissions.decorator';
+import { PermissionsGuard } from '../auth/permissions.guard';
 import {
   CreateTemplateDto,
   PublishTemplateDto,
@@ -31,7 +33,7 @@ import {
 
 @ApiTags('templates')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, PermissionsGuard)
 @Controller('templates')
 export class TemplatesController {
   constructor(private readonly templatesService: TemplatesService) {}
@@ -43,12 +45,13 @@ export class TemplatesController {
   }
 
   @Post()
+  @RequirePermissions('template:write')
   @ApiOperation({ summary: '新建模板草稿' })
   create(
     @Body() dto: CreateTemplateDto,
     @CurrentUser() user: AuthUser,
   ): Promise<TemplateDetail> {
-    return this.templatesService.create(dto, user.id);
+    return this.templatesService.create(dto, user);
   }
 
   @Get(':id')
@@ -58,23 +61,25 @@ export class TemplatesController {
   }
 
   @Patch(':id')
+  @RequirePermissions('template:write')
   @ApiOperation({ summary: '保存模板草稿' })
   update(
     @Param('id') id: string,
     @Body() dto: UpdateTemplateDto,
     @CurrentUser() user: AuthUser,
   ): Promise<TemplateDetail> {
-    return this.templatesService.update(id, dto, user.id);
+    return this.templatesService.update(id, dto, user);
   }
 
   @Post(':id/publish')
+  @RequirePermissions('template:publish')
   @ApiOperation({ summary: '发布模板版本' })
   publish(
     @Param('id') id: string,
     @Body() dto: PublishTemplateDto,
     @CurrentUser() user: AuthUser,
   ): Promise<TemplateVersionDetail> {
-    return this.templatesService.publish(id, user.id, dto.note ?? '');
+    return this.templatesService.publish(id, user, dto.note ?? '');
   }
 
   @Get(':id/versions')

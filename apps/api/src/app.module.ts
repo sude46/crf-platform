@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
 import { AppController } from './app.controller';
+import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { DataQueriesModule } from './queries/data-queries.module';
 import { StudiesModule } from './studies/studies.module';
@@ -27,6 +28,7 @@ import { UsersModule } from './users/users.module';
     }),
     UsersModule,
     AuthModule,
+    AuditModule,
     TemplatesModule,
     SubjectsModule,
     StudiesModule,

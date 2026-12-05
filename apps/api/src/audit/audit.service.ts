@@ -1,11 +1,15 @@
 import {
   AUDIT_ACTION_LABELS,
+  STAGE_LABELS,
+  USER_ROLE_LABELS,
   type AuditAction,
   type AuditEntityType,
   type AuditLogItem,
   type AuditLogListParams,
   type AuthUser,
   type PaginatedAuditLogs,
+  type StageKey,
+  type UserRole,
 } from '@crf/shared';
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
@@ -57,6 +61,14 @@ function toIso(value: Date | null | undefined): string | null {
     return null;
   }
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
+}
+
+function csvCell(value: unknown): string {
+  const text = value === null || value === undefined ? '' : String(value);
+  if (/[",\n\r]/.test(text)) {
+    return `"${text.replace(/"/g, '""')}"`;
+  }
+  return text;
 }
 
 @Injectable()
@@ -136,9 +148,7 @@ export class AuditService {
     };
   }
 
-  async list(query: AuditLogListParams): Promise<PaginatedAuditLogs> {
-    const page = query.page ?? 1;
-    const pageSize = query.pageSize ?? 50;
+  private buildFilter(query: AuditLogListParams): Record<string, unknown> {
     const filter: Record<string, unknown> = {};
     if (query.subjectId) {
       filter.subjectId = query.subjectId;
@@ -152,6 +162,13 @@ export class AuditService {
     if (query.entityType) {
       filter.entityType = query.entityType;
     }
+    return filter;
+  }
+
+  async list(query: AuditLogListParams): Promise<PaginatedAuditLogs> {
+    const page = query.page ?? 1;
+    const pageSize = query.pageSize ?? 50;
+    const filter = this.buildFilter(query);
 
     const [documents, total] = await Promise.all([
       this.auditModel
@@ -169,5 +186,49 @@ export class AuditService {
       page,
       pageSize,
     };
+  }
+
+  /** 导出稽查轨迹 CSV，供监查或归档使用。 */
+  async exportCsv(query: AuditLogListParams): Promise<string> {
+    const documents = await this.auditModel
+      .find(this.buildFilter(query))
+      .sort({ createdAt: 1 })
+      .limit(5000)
+      .exec();
+
+    const header = [
+      '时间',
+      '操作',
+      '对象类型',
+      '受试者编号',
+      '访视阶段',
+      '字段',
+      '旧值',
+      '新值',
+      '原因',
+      '操作人',
+      '角色',
+    ];
+
+    const rows = documents.map((document) => {
+      const item = this.toItem(document);
+      return [
+        item.createdAt ? new Date(item.createdAt).toLocaleString('zh-CN') : '',
+        AUDIT_ACTION_LABELS[item.action] ?? item.action,
+        item.entityType,
+        item.subjectNo,
+        item.stage ? STAGE_LABELS[item.stage as StageKey] ?? item.stage : '',
+        item.fieldLabel,
+        item.oldValue,
+        item.newValue,
+        item.reason,
+        item.operatorName,
+        USER_ROLE_LABELS[item.operatorRole as UserRole] ?? item.operatorRole,
+      ]
+        .map((cell) => csvCell(cell))
+        .join(',');
+    });
+
+    return `\ufeff${[header.map(csvCell).join(','), ...rows].join('\r\n')}`;
   }
 }

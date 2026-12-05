@@ -3,7 +3,7 @@ import type {
   AuditEntityType,
   PaginatedAuditLogs,
 } from '@crf/shared';
-import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Header, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RequirePermissions } from '../auth/permissions.decorator';
@@ -17,6 +17,20 @@ import { ListAuditQuery } from './dto/audit-query.dto';
 @Controller('audit')
 export class AuditController {
   constructor(private readonly auditService: AuditService) {}
+
+  @Get('export')
+  @RequirePermissions('audit:read')
+  @Header('Content-Type', 'text/csv; charset=utf-8')
+  @Header('Content-Disposition', 'attachment; filename="audit-trail.csv"')
+  @ApiOperation({ summary: '导出稽查轨迹 CSV' })
+  exportCsv(@Query() query: ListAuditQuery): Promise<string> {
+    return this.auditService.exportCsv({
+      subjectId: query.subjectId,
+      stage: query.stage,
+      action: query.action as AuditAction | undefined,
+      entityType: query.entityType as AuditEntityType | undefined,
+    });
+  }
 
   @Get()
   @RequirePermissions('audit:read')

@@ -42,6 +42,14 @@ export class ReopenSubmissionDto {
   reason: string;
 }
 
+export class SubmitSubmissionDto {
+  @ApiProperty({ description: '电子签名密码，用于确认本次提交' })
+  @IsString()
+  @MinLength(6, { message: '请输入登录密码完成电子签名' })
+  @MaxLength(64)
+  password: string;
+}
+
 export class ListSubmissionsQuery {
   @ApiPropertyOptional()
   @IsOptional()

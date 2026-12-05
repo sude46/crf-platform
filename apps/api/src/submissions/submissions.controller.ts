@@ -22,6 +22,7 @@ import {
   ListSubmissionsQuery,
   ReopenSubmissionDto,
   SaveSubmissionDto,
+  SubmitSubmissionDto,
   UpdateSubmissionDto,
 } from './dto/submission.dto';
 import {
@@ -87,12 +88,13 @@ export class SubmissionsController {
 
   @Post(':id/submit')
   @RequirePermissions('submission:submit')
-  @ApiOperation({ summary: '提交阶段数据' })
+  @ApiOperation({ summary: '提交阶段数据（需电子签名）' })
   submit(
     @Param('id') id: string,
+    @Body() dto: SubmitSubmissionDto,
     @CurrentUser() user: AuthUser,
   ): Promise<SubmissionDetail> {
-    return this.submissionsService.submit(id, user);
+    return this.submissionsService.submit(id, dto, user);
   }
 
   @Post(':id/reopen')

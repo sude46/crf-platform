@@ -57,6 +57,18 @@ export class Submission {
 
   @Prop({ type: Date, default: null })
   lastReopenedAt: Date | null;
+
+  @Prop({ default: '' })
+  signedBy: string;
+
+  @Prop({ default: '' })
+  signedByName: string;
+
+  @Prop({ type: Date, default: null })
+  signedAt: Date | null;
+
+  @Prop({ type: String, default: '' })
+  signatureMeaning: string;
 }
 
 export type SubmissionDocument = HydratedDocument<Submission>;

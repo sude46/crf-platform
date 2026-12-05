@@ -1,9 +1,16 @@
-import type { AuthUser } from '@crf/shared';
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import type { AuthUser, UserAccount } from '@crf/shared';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  OnModuleInit,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import * as bcrypt from 'bcryptjs';
 import { Model } from 'mongoose';
+import { CreateUserDto, UpdateUserDto } from './dto/user.dto';
 import { User, type UserDocument } from './user.schema';
 
 @Injectable()
@@ -60,5 +67,110 @@ export class UsersService implements OnModuleInit {
       name: user.name,
       role: user.role,
     };
+  }
+
+  private toAccount(user: UserDocument): UserAccount {
+    const timestamps = user as unknown as {
+      createdAt?: Date;
+      updatedAt?: Date;
+    };
+    return {
+      id: user._id.toString(),
+      email: user.email,
+      name: user.name,
+      role: user.role,
+      active: user.active,
+      createdAt: timestamps.createdAt
+        ? new Date(timestamps.createdAt).toISOString()
+        : null,
+      updatedAt: timestamps.updatedAt
+        ? new Date(timestamps.updatedAt).toISOString()
+        : null,
+    };
+  }
+
+  async listUsers(): Promise<UserAccount[]> {
+    const users = await this.userModel
+      .find()
+      .sort({ role: 1, createdAt: 1 })
+      .exec();
+    return users.map((user) => this.toAccount(user));
+  }
+
+  async createUser(dto: CreateUserDto): Promise<UserAccount> {
+    const email = dto.email.toLowerCase().trim();
+    const existing = await this.findByEmail(email);
+    if (existing) {
+      throw new BadRequestException('该邮箱已被使用');
+    }
+    const created = await this.userModel.create({
+      email,
+      name: dto.name.trim(),
+      role: dto.role,
+      active: true,
+      passwordHash: await bcrypt.hash(dto.password, 10),
+    });
+    return this.toAccount(created);
+  }
+
+  async updateUser(
+    id: string,
+    dto: UpdateUserDto,
+    operator: AuthUser,
+  ): Promise<UserAccount> {
+    const user = await this.userModel.findById(id).exec();
+    if (!user) {
+      throw new NotFoundException('账号不存在');
+    }
+
+    if (id === operator.id) {
+      if (dto.active === false) {
+        throw new BadRequestException('不能停用自己的账号');
+      }
+      if (dto.role !== undefined && dto.role !== user.role) {
+        throw new BadRequestException('不能修改自己的角色');
+      }
+    }
+
+    const nextRole = dto.role ?? user.role;
+    const nextActive = dto.active ?? user.active;
+    if (user.role === 'admin' && user.active) {
+      const removesAdmin = nextRole !== 'admin' || !nextActive;
+      if (removesAdmin) {
+        const activeAdmins = await this.userModel
+          .countDocuments({ role: 'admin', active: true })
+          .exec();
+        if (activeAdmins <= 1) {
+          throw new BadRequestException('系统至少需要保留一个启用的管理员账号');
+        }
+      }
+    }
+
+    if (dto.name !== undefined) {
+      user.name = dto.name.trim();
+    }
+    if (dto.role !== undefined) {
+      user.role = dto.role;
+    }
+    if (dto.active !== undefined) {
+      user.active = dto.active;
+    }
+    if (dto.password !== undefined) {
+      user.passwordHash = await bcrypt.hash(dto.password, 10);
+    }
+    await user.save();
+    return this.toAccount(user);
+  }
+
+  /** 校验当前用户密码，用于提交数据时的电子签名确认。 */
+  async verifyPassword(id: string, password: string): Promise<boolean> {
+    const user = await this.userModel
+      .findById(id)
+      .select('+passwordHash')
+      .exec();
+    if (!user || !user.active) {
+      return false;
+    }
+    return bcrypt.compare(password, user.passwordHash);
   }
 }

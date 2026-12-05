@@ -24,12 +24,14 @@ import {
 } from '../audit/audit.service';
 import { Subject, SubjectDocument } from '../subjects/subject.schema';
 import { TemplatesService } from '../templates/templates.service';
+import { UsersService } from '../users/users.service';
 import {
   EntryQuery,
   ExportSubmissionsQuery,
   ListSubmissionsQuery,
   ReopenSubmissionDto,
   SaveSubmissionDto,
+  SubmitSubmissionDto,
   UpdateSubmissionDto,
 } from './dto/submission.dto';
 import { Submission, SubmissionDocument } from './submission.schema';
@@ -50,6 +52,8 @@ export interface SubmissionDetail {
   lastReopenReason: string;
   lastReopenByName: string;
   lastReopenedAt: string | null;
+  signedByName: string;
+  signedAt: string | null;
 }
 
 export interface PaginatedSubmissions {
@@ -119,6 +123,7 @@ export class SubmissionsService {
     private readonly subjectModel: Model<Subject>,
     private readonly templatesService: TemplatesService,
     private readonly auditService: AuditService,
+    private readonly usersService: UsersService,
   ) {}
 
   private async findDocument(id: string): Promise<SubmissionDocument> {
@@ -186,6 +191,8 @@ export class SubmissionsService {
       lastReopenReason: document.lastReopenReason ?? '',
       lastReopenByName: document.lastReopenByName ?? '',
       lastReopenedAt: toIso(document.lastReopenedAt),
+      signedByName: document.signedByName ?? '',
+      signedAt: toIso(document.signedAt),
     };
   }
 
@@ -406,13 +413,22 @@ export class SubmissionsService {
     return this.toDetail(submission, subject ?? undefined);
   }
 
-  async submit(id: string, user: AuthUser): Promise<SubmissionDetail> {
+  async submit(
+    id: string,
+    dto: SubmitSubmissionDto,
+    user: AuthUser,
+  ): Promise<SubmissionDetail> {
     const submission = await this.findDocument(id);
     const subject = await this.subjectModel
       .findById(submission.subjectId)
       .exec();
     if (submission.status === 'submitted') {
       return this.toDetail(submission, subject ?? undefined);
+    }
+
+    const signed = await this.usersService.verifyPassword(user.id, dto.password);
+    if (!signed) {
+      throw new BadRequestException('电子签名失败：登录密码不正确');
     }
 
     const sections = await this.resolveSections(
@@ -433,6 +449,10 @@ export class SubmissionsService {
     submission.status = 'submitted';
     submission.submittedAt = new Date();
     submission.updatedBy = user.id;
+    submission.signedBy = user.id;
+    submission.signedByName = user.name;
+    submission.signedAt = new Date();
+    submission.signatureMeaning = '提交确认';
     await submission.save();
 
     await this.auditService.record(
@@ -443,16 +463,9 @@ export class SubmissionsService {
         subjectId: submission.subjectId,
         subjectNo: subject?.subjectNo ?? '',
         stage: submission.stage,
+        reason: '电子签名：提交确认',
         operator: user,
       },
-      [
-        {
-          path: 'status',
-          label: '提交状态',
-          oldValue: 'draft',
-          newValue: 'submitted',
-        },
-      ],
     );
 
     return this.toDetail(submission, subject ?? undefined);
@@ -475,6 +488,10 @@ export class SubmissionsService {
     submission.lastReopenByName = user.name;
     submission.lastReopenedAt = new Date();
     submission.updatedBy = user.id;
+    submission.signedBy = '';
+    submission.signedByName = '';
+    submission.signedAt = null;
+    submission.signatureMeaning = '';
     await submission.save();
 
     const subject = await this.subjectModel

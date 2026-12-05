@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { Subject, SubjectSchema } from '../subjects/subject.schema';
 import { TemplatesModule } from '../templates/templates.module';
+import { UsersModule } from '../users/users.module';
 import { Submission, SubmissionSchema } from './submission.schema';
 import { SubmissionsController } from './submissions.controller';
 import { SubmissionsService } from './submissions.service';
@@ -13,6 +14,7 @@ import { SubmissionsService } from './submissions.service';
       { name: Subject.name, schema: SubjectSchema },
     ]),
     TemplatesModule,
+    UsersModule,
   ],
   controllers: [SubmissionsController],
   providers: [SubmissionsService],

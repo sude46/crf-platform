@@ -36,6 +36,7 @@ export interface AuthUser {
   email: string;
   name: string;
   role: UserRole;
+  mustChangePassword: boolean;
 }
 
 export type FieldType =
@@ -227,14 +228,19 @@ export type AuditAction =
   | 'study.delete'
   | 'template.create'
   | 'template.update'
-  | 'template.publish';
+  | 'template.publish'
+  | 'user.create'
+  | 'user.update'
+  | 'user.login'
+  | 'user.logout';
 
 export type AuditEntityType =
   | 'subject'
   | 'submission'
   | 'query'
   | 'study'
-  | 'template';
+  | 'template'
+  | 'user';
 
 export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   'subject.create': '创建受试者',
@@ -253,6 +259,10 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   'template.create': '创建表单模板',
   'template.update': '保存模板草稿',
   'template.publish': '发布模板版本',
+  'user.create': '创建账号',
+  'user.update': '更新账号',
+  'user.login': '登录系统',
+  'user.logout': '退出登录',
 };
 
 export interface AuditLogItem {

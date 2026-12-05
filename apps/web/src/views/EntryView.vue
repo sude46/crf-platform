@@ -7,6 +7,7 @@ import {
   STAGES,
   STAGE_LABELS,
   type FieldError,
+  type FieldSchema,
   type SectionSchema,
   type StageKey,
 } from '@crf/shared';
@@ -14,6 +15,14 @@ import { ArrowLeft } from '@element-plus/icons-vue';
 import { getErrorMessage } from '@/api/http';
 import DynamicForm from '@/components/DynamicForm.vue';
 import { usePermission } from '@/composables/usePermission';
+import {
+  deleteAttachment,
+  downloadAttachment,
+  listAttachments,
+  previewAttachment,
+  uploadAttachment,
+  type AttachmentItem,
+} from '@/api/attachments';
 import {
   fetchEntry,
   reopenSubmission,
@@ -84,6 +93,123 @@ function formatDate(value: string | null): string {
   });
 }
 
+const attachments = ref<AttachmentItem[]>([]);
+const attachmentLoading = ref(false);
+const attachmentFieldKey = ref('');
+const attachmentFile = ref<File | null>(null);
+const attachmentUploading = ref(false);
+
+function collectFileFields(fields: FieldSchema[]): FieldSchema[] {
+  const result: FieldSchema[] = [];
+  for (const field of fields) {
+    if (field.type === 'file' && !field.archived) {
+      result.push(field);
+    }
+    if (field.fields && field.fields.length > 0) {
+      result.push(...collectFileFields(field.fields));
+    }
+  }
+  return result;
+}
+
+const fileFields = computed(() =>
+  sections.value.flatMap((section) => collectFileFields(section.fields)),
+);
+
+function formatSize(size: number): string {
+  if (size < 1024) {
+    return `${size} B`;
+  }
+  if (size < 1024 * 1024) {
+    return `${(size / 1024).toFixed(1)} KB`;
+  }
+  return `${(size / 1024 / 1024).toFixed(1)} MB`;
+}
+
+async function loadAttachments(): Promise<void> {
+  attachmentLoading.value = true;
+  try {
+    attachments.value = await listAttachments({ subjectId, stage });
+  } catch {
+    attachments.value = [];
+  } finally {
+    attachmentLoading.value = false;
+  }
+}
+
+function onAttachmentChange(file: { raw?: File }): void {
+  attachmentFile.value = file.raw ?? null;
+}
+
+async function uploadAttachmentFile(): Promise<void> {
+  if (!attachmentFile.value) {
+    ElMessage.warning('请先选择文件');
+    return;
+  }
+  const field = fileFields.value.find(
+    (item) => item.key === attachmentFieldKey.value,
+  );
+  attachmentUploading.value = true;
+  try {
+    await uploadAttachment({
+      subjectId,
+      stage,
+      fieldKey: attachmentFieldKey.value,
+      fieldLabel: field?.label,
+      file: attachmentFile.value,
+    });
+    ElMessage.success('附件已上传');
+    attachmentFile.value = null;
+    await loadAttachments();
+  } catch (error) {
+    ElMessage.error(getErrorMessage(error, '附件上传失败'));
+  } finally {
+    attachmentUploading.value = false;
+  }
+}
+
+async function handlePreview(item: AttachmentItem): Promise<void> {
+  try {
+    if (
+      item.mimeType.startsWith('image/') ||
+      item.mimeType === 'application/pdf'
+    ) {
+      await previewAttachment(item.id);
+      return;
+    }
+    await downloadAttachment(item.id, item.originalName);
+  } catch (error) {
+    ElMessage.error(getErrorMessage(error, '附件打开失败'));
+  }
+}
+
+async function handleDownload(item: AttachmentItem): Promise<void> {
+  try {
+    await downloadAttachment(item.id, item.originalName);
+  } catch (error) {
+    ElMessage.error(getErrorMessage(error, '附件下载失败'));
+  }
+}
+
+async function removeAttachment(item: AttachmentItem): Promise<void> {
+  try {
+    await ElMessageBox.confirm(`确认删除附件「${item.originalName}」？`, '删除附件', {
+      type: 'warning',
+      confirmButtonText: '删除',
+      cancelButtonText: '取消',
+    });
+  } catch {
+    return;
+  }
+  try {
+    await deleteAttachment(item.id);
+    ElMessage.success('附件已删除');
+    await loadAttachments();
+  } catch (error) {
+    ElMessage.error(getErrorMessage(error, '删除失败'));
+  }
+}
+
 async function load(): Promise<void> {
   loading.value = true;
   loadError.value = '';
@@ -100,6 +226,7 @@ async function load(): Promise<void> {
       result.sections,
       result.submission?.data ?? {},
     );
+    await loadAttachments();
   } catch (error) {
     loadError.value = getErrorMessage(error, '录入数据加载失败');
     ElMessage.error(loadError.value);
@@ -341,6 +468,88 @@ onMounted(() => {
         :disabled="readonly"
       />
     </div>
+
+    <section class="panel attachment-panel">
+      <header class="panel-header">
+        <h3>附件资料</h3>
+        <span class="muted">图片、PDF、Word、Excel，单个不超过 10MB</span>
+      </header>
+      <div
+        v-if="can('submission:write') && !readonly"
+        class="attachment-toolbar"
+      >
+        <el-select
+          v-model="attachmentFieldKey"
+          class="attachment-field"
+          placeholder="关联字段（可选）"
+          clearable
+        >
+          <el-option
+            v-for="field in fileFields"
+            :key="field.key"
+            :label="field.label"
+            :value="field.key"
+          />
+        </el-select>
+        <el-upload
+          :auto-upload="false"
+          :show-file-list="false"
+          accept=".png,.jpg,.jpeg,.webp,.gif,.pdf,.doc,.docx,.xls,.xlsx"
+          :on-change="onAttachmentChange"
+        >
+          <el-button>选择文件</el-button>
+        </el-upload>
+        <span class="attachment-selected">
+          {{ attachmentFile?.name || '未选择文件' }}
+        </span>
+        <el-button
+          type="primary"
+          :disabled="!attachmentFile"
+          :loading="attachmentUploading"
+          @click="uploadAttachmentFile"
+        >
+          上传
+        </el-button>
+      </div>
+      <div v-loading="attachmentLoading" class="attachment-body">
+        <ul v-if="attachments.length > 0" class="attachment-list">
+          <li v-for="item in attachments" :key="item.id">
+            <div class="attachment-info">
+              <span class="attachment-name">{{ item.originalName }}</span>
+              <span class="attachment-meta">
+                {{ item.fieldLabel || '未关联字段' }} · {{ formatSize(item.size) }} ·
+                {{ item.uploadedByName || '系统' }} · {{ formatDate(item.createdAt) }}
+              </span>
+            </div>
+            <div class="attachment-actions">
+              <el-button
+                text
+                type="primary"
+                size="small"
+                @click="handlePreview(item)"
+              >
+                预览
+              </el-button>
+              <el-button text size="small" @click="handleDownload(item)">
+                下载
+              </el-button>
+              <el-button
+                v-if="can('submission:write') && !readonly"
+                text
+                type="danger"
+                size="small"
+                @click="removeAttachment(item)"
+              >
+                删除
+              </el-button>
+            </div>
+          </li>
+        </ul>
+        <div v-else-if="!attachmentLoading" class="attachment-empty">
+          暂未上传附件
+        </div>
+      </div>
+    </section>
   </div>
 </template>
 
@@ -353,6 +562,89 @@ onMounted(() => {
 
 .back-button {
   color: var(--text-secondary);
+}
+
+.attachment-panel {
+  margin-top: 16px;
+}
+
+.attachment-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.attachment-field {
+  width: 180px;
+}
+
+.attachment-selected {
+  color: var(--text-muted);
+  font-size: 12px;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attachment-body {
+  min-height: 60px;
+}
+
+.attachment-list {
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+}
+
+.attachment-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 18px;
+  border-bottom: 1px solid #f0f3f7;
+}
+
+.attachment-list li:last-child {
+  border-bottom: 0;
+}
+
+.attachment-info {
+  min-width: 0;
+}
+
+.attachment-name {
+  display: block;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attachment-meta {
+  display: block;
+  margin-top: 3px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.attachment-actions {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.attachment-empty {
+  padding: 20px 18px;
+  color: var(--text-muted);
+  font-size: 13px;
+  text-align: center;
 }
 
 .entry-title {

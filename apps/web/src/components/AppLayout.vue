@@ -9,6 +9,7 @@ import {
   Document,
   Files,
   FolderOpened,
+  Menu,
   User,
   UserFilled,
 } from '@element-plus/icons-vue';
@@ -33,6 +34,7 @@ const baseNavItems = [
 ];
 
 const openQueryCount = ref(0);
+const mobileNavVisible = ref(false);
 
 async function loadQueryCount(): Promise<void> {
   try {
@@ -135,9 +137,19 @@ async function onCommand(command: string): Promise<void> {
 
     <div class="main">
       <header class="topbar">
-        <div class="topbar-title">
-          <h1>{{ pageTitle }}</h1>
-          <span v-if="pageSubtitle">{{ pageSubtitle }}</span>
+        <div class="topbar-left">
+          <button
+            class="mobile-menu-button"
+            type="button"
+            aria-label="打开导航"
+            @click="mobileNavVisible = true"
+          >
+            <el-icon><Menu /></el-icon>
+          </button>
+          <div class="topbar-title">
+            <h1>{{ pageTitle }}</h1>
+            <span v-if="pageSubtitle">{{ pageSubtitle }}</span>
+          </div>
         </div>
 
         <el-dropdown trigger="click" @command="onCommand">
@@ -168,6 +180,45 @@ async function onCommand(command: string): Promise<void> {
         </router-view>
       </main>
     </div>
+
+    <el-drawer
+      v-model="mobileNavVisible"
+      direction="ltr"
+      size="240px"
+      :with-header="false"
+      class="mobile-drawer"
+    >
+      <div class="brand">
+        <span class="brand-mark">CRF</span>
+        <div class="brand-text">
+          <strong>临床研究表单</strong>
+          <small>数据采集平台</small>
+        </div>
+      </div>
+      <nav class="nav">
+        <p class="nav-group">工作台</p>
+        <router-link
+          v-for="item in navItems"
+          :key="`mobile-${item.to}`"
+          :to="item.to"
+          class="nav-item"
+          :class="{ active: isActive(item.to) }"
+          @click="mobileNavVisible = false"
+        >
+          <el-icon class="nav-icon"><component :is="item.icon" /></el-icon>
+          <span>{{ item.label }}</span>
+          <el-badge
+            v-if="item.to === '/queries' && openQueryCount > 0"
+            :value="openQueryCount"
+            class="nav-badge"
+          />
+        </router-link>
+      </nav>
+      <div class="sidebar-footer">
+        <div class="footer-user">{{ auth.user?.name ?? '—' }}</div>
+        <div class="footer-role">{{ roleLabel }}</div>
+      </div>
+    </el-drawer>
   </div>
 </template>
 
@@ -388,15 +439,79 @@ async function onCommand(command: string): Promise<void> {
   padding: 20px 24px 32px;
 }
 
+.topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.mobile-menu-button {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-secondary);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.mobile-menu-button:hover {
+  color: var(--primary);
+  border-color: var(--primary);
+}
+
+.mobile-drawer :deep(.el-drawer__body) {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 0;
+}
+
 @media (max-width: 900px) {
   .sidebar {
     display: none;
+  }
+
+  .mobile-menu-button {
+    display: inline-flex;
   }
 
   .topbar,
   .content {
     padding-left: 16px;
     padding-right: 16px;
+  }
+
+  .topbar-title span {
+    display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .topbar {
+    padding-left: 12px;
+    padding-right: 12px;
+    gap: 10px;
+  }
+
+  .content {
+    padding: 12px 12px 28px;
+  }
+
+  .user-name {
+    display: none;
+  }
+
+  .topbar-title h1 {
+    font-size: 15px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }
 </style>

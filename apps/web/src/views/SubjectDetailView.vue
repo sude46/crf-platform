@@ -581,6 +581,88 @@ async function exportAudit(): Promise<void> {
   }
 }
 
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (char) => {
+    const map: Record<string, string> = {
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;',
+    };
+    return map[char] ?? char;
+  });
+}
+
+function printAuditReport(): void {
+  const current = subject.value;
+  if (!current) {
+    return;
+  }
+  const rows = auditLogs.value
+    .map(
+      (log) => `<tr>
+        <td>${escapeHtml(formatDate(log.createdAt))}</td>
+        <td>${escapeHtml(AUDIT_ACTION_LABELS[log.action])}</td>
+        <td>${escapeHtml(log.fieldLabel || '—')}</td>
+        <td>${escapeHtml(log.oldValue || '空')}</td>
+        <td>${escapeHtml(log.newValue || '空')}</td>
+        <td>${escapeHtml(log.reason || '')}</td>
+        <td>${escapeHtml(log.operatorName || '系统')}</td>
+      </tr>`,
+    )
+    .join('');
+  const generatedAt = new Date().toLocaleString('zh-CN', { hour12: false });
+  const win = window.open('', '_blank', 'width=1024,height=768');
+  if (!win) {
+    ElMessage.warning('浏览器拦截了打印窗口，请允许弹窗后重试');
+    return;
+  }
+  win.document.write(`<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>稽查报告 ${escapeHtml(current.subjectNo)}</title>
+<style>
+  body { font-family: "Microsoft YaHei", "PingFang SC", Arial, sans-serif; color: #1f2937; margin: 32px; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  .sub { color: #6b7280; font-size: 12px; margin-bottom: 18px; }
+  .info { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 18px; font-size: 13px; margin-bottom: 22px; }
+  .info span { color: #6b7280; }
+  .info strong { color: #111827; font-weight: 500; }
+  table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+  th, td { border: 1px solid #d6dde6; padding: 6px 8px; text-align: left; vertical-align: top; }
+  th { background: #f3f6fa; font-weight: 600; }
+  tr:nth-child(even) td { background: #fafbfd; }
+  .footer { margin-top: 18px; color: #6b7280; font-size: 11px; }
+  @media print { body { margin: 12mm; } }
+</style>
+</head>
+<body>
+  <h1>临床试验稽查报告</h1>
+  <div class="sub">由 CRF 数据采集平台生成 · 生成时间 ${escapeHtml(generatedAt)}</div>
+  <div class="info">
+    <div><span>受试者编号</span><br /><strong>${escapeHtml(current.subjectNo)}</strong></div>
+    <div><span>姓名</span><br /><strong>${escapeHtml(current.name)}</strong></div>
+    <div><span>研究项目</span><br /><strong>${escapeHtml(current.studyName || '未关联')}</strong></div>
+    <div><span>受试者状态</span><br /><strong>${escapeHtml(SUBJECT_STATUS_LABELS[current.status])}</strong></div>
+    <div><span>筛选日期</span><br /><strong>${escapeHtml(current.screeningDate || '—')}</strong></div>
+    <div><span>入组日期</span><br /><strong>${escapeHtml(current.enrollmentDate || '—')}</strong></div>
+  </div>
+  <table>
+    <thead>
+      <tr><th>时间</th><th>操作</th><th>字段</th><th>旧值</th><th>新值</th><th>原因</th><th>操作人</th></tr>
+    </thead>
+    <tbody>${rows || '<tr><td colspan="7">暂无操作记录</td></tr>'}</tbody>
+  </table>
+  <div class="footer">本报告包含最近 ${auditLogs.value.length} 条字段级变更记录，完整轨迹可通过系统导出 CSV 获取。</div>
+</body>
+</html>`);
+  win.document.close();
+  win.focus();
+  setTimeout(() => win.print(), 400);
+}
+
 onMounted(load);
 </script>
 
@@ -1082,6 +1164,9 @@ onMounted(load);
               @click="exportAudit"
             >
               导出稽查轨迹
+            </el-button>
+            <el-button size="small" type="primary" plain @click="printAuditReport">
+              打印稽查报告
             </el-button>
           </div>
         </header>

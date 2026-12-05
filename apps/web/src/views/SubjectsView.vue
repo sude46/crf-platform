@@ -16,9 +16,13 @@ import { getErrorMessage } from '@/api/http';
 import {
   createSubject,
   deleteSubject,
+  downloadImportTemplate,
+  exportSubjectsExcel,
   getSubject,
+  importSubjectsExcel,
   listSubjects,
   updateSubject,
+  type ImportSubjectsResult,
   type SubjectSummary,
 } from '@/api/subjects';
 import { listTemplates, type TemplateSummary } from '@/api/templates';
@@ -49,6 +53,63 @@ const drawerVisible = ref(false);
 const editingId = ref<string | null>(null);
 const saving = ref(false);
 const formRef = ref<FormInstance>();
+
+const importDialogVisible = ref(false);
+const importing = ref(false);
+const importFile = ref<File | null>(null);
+const importResult = ref<ImportSubjectsResult | null>(null);
+
+function onImportFileChange(file: { raw?: File }): void {
+  importFile.value = file.raw ?? null;
+  importResult.value = null;
+}
+
+async function handleDownloadTemplate(): Promise<void> {
+  try {
+    await downloadImportTemplate();
+  } catch (error) {
+    ElMessage.error(getErrorMessage(error, '模板下载失败'));
+  }
+}
+
+async function handleExport(): Promise<void> {
+  try {
+    await exportSubjectsExcel();
+  } catch (error) {
+    ElMessage.error(getErrorMessage(error, '导出失败'));
+  }
+}
+
+function openImportDialog(): void {
+  importFile.value = null;
+  importResult.value = null;
+  importDialogVisible.value = true;
+}
+
+async function submitImport(): Promise<void> {
+  if (!importFile.value) {
+    ElMessage.warning('请选择要导入的 Excel 文件');
+    return;
+  }
+  importing.value = true;
+  try {
+    importResult.value = await importSubjectsExcel(importFile.value);
+    if (importResult.value.created > 0) {
+      await load();
+    }
+    if (importResult.value.failed.length === 0) {
+      ElMessage.success(`成功导入 ${importResult.value.created} 名受试者`);
+    } else {
+      ElMessage.warning(
+        `导入完成：成功 ${importResult.value.created} 条，失败 ${importResult.value.failed.length} 条`,
+      );
+    }
+  } catch (error) {
+    ElMessage.error(getErrorMessage(error, '导入失败'));
+  } finally {
+    importing.value = false;
+  }
+}
 
 const form = reactive({
   name: '',
@@ -347,9 +408,22 @@ onMounted(async () => {
       <p class="page-desc">
         共 {{ total }} 名受试者。创建受试者后按访视阶段录入表单数据。
       </p>
-      <el-button v-if="can('subject:write')" type="primary" @click="openCreate">
-        新建受试者
-      </el-button>
+      <div class="toolbar-actions">
+        <el-button v-if="can('subject:write')" @click="handleDownloadTemplate">
+          下载导入模板
+        </el-button>
+        <el-button v-if="can('subject:write')" @click="openImportDialog">
+          Excel 导入
+        </el-button>
+        <el-button @click="handleExport">导出 Excel</el-button>
+        <el-button
+          v-if="can('subject:write')"
+          type="primary"
+          @click="openCreate"
+        >
+          新建受试者
+        </el-button>
+      </div>
     </div>
 
     <div class="panel filters">
@@ -660,6 +734,49 @@ onMounted(async () => {
         </el-button>
       </template>
     </el-drawer>
+
+    <el-dialog
+      v-model="importDialogVisible"
+      title="Excel 批量导入受试者"
+      width="520px"
+    >
+      <p class="import-hint">
+        请使用系统提供的模板，单次最多 500 行。姓名必填，研究项目编号与表单模板名称需与系统一致；导入后状态默认为筛选中。
+      </p>
+      <div class="import-actions">
+        <el-upload
+          :auto-upload="false"
+          :show-file-list="false"
+          accept=".xlsx"
+          :on-change="onImportFileChange"
+        >
+          <el-button>选择 Excel 文件</el-button>
+        </el-upload>
+        <span class="import-file">{{ importFile?.name || '未选择文件' }}</span>
+      </div>
+      <div v-if="importResult" class="import-result">
+        <p>
+          成功 {{ importResult.created }} 条，失败
+          {{ importResult.failed.length }} 条。
+        </p>
+        <ul v-if="importResult.failed.length > 0">
+          <li v-for="item in importResult.failed" :key="item.row">
+            第 {{ item.row }} 行：{{ item.message }}
+          </li>
+        </ul>
+      </div>
+      <template #footer>
+        <el-button @click="importDialogVisible = false">关闭</el-button>
+        <el-button
+          type="primary"
+          :disabled="!importFile"
+          :loading="importing"
+          @click="submitImport"
+        >
+          开始导入
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -687,6 +804,26 @@ onMounted(async () => {
   border-top: 1px solid var(--border);
 }
 
+@media (max-width: 720px) {
+  .toolbar-actions {
+    width: 100%;
+  }
+
+  .toolbar-actions :deep(.el-button) {
+    flex: 1;
+    margin-left: 0;
+  }
+
+  .filters {
+    align-items: stretch;
+  }
+
+  .filter-keyword,
+  .filter-select {
+    width: 100%;
+  }
+}
+
 .full-width {
   width: 100%;
 }
@@ -696,6 +833,59 @@ onMounted(async () => {
   color: var(--warning);
   font-size: 12px;
   line-height: 1.5;
+}
+
+.toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.import-hint {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.6;
+  background: var(--surface-muted);
+}
+
+.import-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.import-file {
+  color: var(--text-muted);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.import-result {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.import-result p {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.import-result ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  color: #9c2f22;
+  max-height: 180px;
+  overflow-y: auto;
 }
 
 .criteria-list {

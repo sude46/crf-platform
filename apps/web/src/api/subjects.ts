@@ -110,3 +110,45 @@ export async function updateSubject(
 export async function deleteSubject(id: string): Promise<void> {
   await http.delete(`/subjects/${id}`);
 }
+
+function saveBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+export async function downloadImportTemplate(): Promise<void> {
+  const response = await http.get<Blob>('/subjects/import-template', {
+    responseType: 'blob',
+  });
+  saveBlob(response.data, '受试者导入模板.xlsx');
+}
+
+export async function exportSubjectsExcel(): Promise<void> {
+  const response = await http.get<Blob>('/subjects/export', {
+    responseType: 'blob',
+  });
+  saveBlob(response.data, '受试者列表.xlsx');
+}
+
+export interface ImportSubjectsResult {
+  created: number;
+  failed: Array<{ row: number; message: string }>;
+}
+
+export async function importSubjectsExcel(
+  file: File,
+): Promise<ImportSubjectsResult> {
+  const formData = new FormData();
+  formData.append('file', file);
+  const { data } = await http.post<ImportSubjectsResult>(
+    '/subjects/import',
+    formData,
+  );
+  return data;
+}

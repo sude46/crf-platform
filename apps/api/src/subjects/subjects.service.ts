@@ -392,8 +392,14 @@ export class SubjectsService {
     headerRow.eachCell((cell, column) => {
       headers[column] = this.parseExcelText(cell.value);
     });
-    const findColumn = (keyword: string): number =>
-      headers.findIndex((header) => header.includes(keyword));
+    const findColumn = (keyword: string): number => {
+      for (let column = 1; column < headers.length; column += 1) {
+        if (headers[column]?.includes(keyword)) {
+          return column;
+        }
+      }
+      return -1;
+    };
 
     const nameColumn = findColumn('姓名');
     if (nameColumn < 0) {

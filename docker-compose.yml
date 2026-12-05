@@ -1,12 +1,60 @@
 services:
   mongo:
-    image: mongo:7
+    # 默认镜像加速地址，可设置 DOCKER_REGISTRY=docker.io 覆盖
+    image: ${DOCKER_REGISTRY:-docker.m.daocloud.io}/library/mongo:7
     container_name: crf-mongo
     restart: unless-stopped
-    ports:
-      - "27017:27017"
+    # 仅容器网络内访问，不对外暴露 27017
     volumes:
       - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      args:
+        REGISTRY: ${DOCKER_REGISTRY:-docker.m.daocloud.io}
+    container_name: crf-api
+    restart: unless-stopped
+    environment:
+      PORT: 3000
+      MONGODB_URI: mongodb://mongo:27017/crf_platform
+      # 本地容器部署默认值仅供内网使用，共享部署请通过环境变量覆盖
+      JWT_SECRET: ${JWT_SECRET:-replace-with-at-least-32-random-characters}
+      JWT_EXPIRES_IN_SECONDS: "604800"
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@crf.local}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-change-me-in-env}
+      ADMIN_NAME: ${ADMIN_NAME:-系统管理员}
+    depends_on:
+      mongo:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+    # 需要直接调试 API 时取消注释
+    # ports:
+    #   - "3000:3000"
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        REGISTRY: ${DOCKER_REGISTRY:-docker.m.daocloud.io}
+    container_name: crf-web
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    depends_on:
+      api:
+        condition: service_healthy
 
 volumes:
   mongo_data:

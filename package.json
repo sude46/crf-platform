@@ -12,6 +12,9 @@
     "build": "pnpm build:shared && pnpm --filter @crf/api build && pnpm --filter @crf/web build",
     "db:backup": "node apps/api/scripts/db-backup.cjs",
     "db:restore": "node apps/api/scripts/db-restore.cjs",
+    "docker:up": "docker compose up -d --build",
+    "docker:down": "docker compose down",
+    "docker:logs": "docker compose logs -f",
     "test": "pnpm --filter @crf/shared test"
   }
 }

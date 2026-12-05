@@ -1,0 +1,14 @@
+**/node_modules
+**/dist
+.git
+.gitignore
+.trae
+.vscode
+.idea
+backups
+uploads
+*.log
+*.tsbuildinfo
+.env
+.env.*
+!.env.example

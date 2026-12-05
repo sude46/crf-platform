@@ -226,8 +226,11 @@ function openDynamicTable(): void {
     ElMessage.warning('暂无已发布模板，请先发布表单模板');
     return;
   }
+  const preferred = publishedTemplates.value.find(
+    (template) => template.id === filters.templateId,
+  );
   dynamicTemplateId.value =
-    filters.templateId || publishedTemplates.value[0]?.id || '';
+    preferred?.id || publishedTemplates.value[0]?.id || '';
   dynamicStage.value = 'admission';
   dynamicColumns.value = [];
   dynamicRows.value = [];

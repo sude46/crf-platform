@@ -33,8 +33,11 @@ export class UsersController {
   @Post()
   @RequirePermissions('user:write')
   @ApiOperation({ summary: '新建账号并分配角色' })
-  create(@Body() dto: CreateUserDto): Promise<UserAccount> {
-    return this.usersService.createUser(dto);
+  create(
+    @Body() dto: CreateUserDto,
+    @CurrentUser() operator: AuthUser,
+  ): Promise<UserAccount> {
+    return this.usersService.createUser(dto, operator);
   }
 
   @Patch(':id')

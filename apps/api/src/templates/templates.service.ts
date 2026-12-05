@@ -298,6 +298,7 @@ export class TemplatesService implements OnModuleInit {
         email: 'system@crf.local',
         name: '系统初始化',
         role: 'admin',
+        mustChangePassword: false,
       },
       '示例模板初始化',
     );

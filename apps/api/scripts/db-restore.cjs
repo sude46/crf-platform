@@ -6,10 +6,12 @@
 const fs = require('fs');
 const path = require('path');
 const mongoose = require('mongoose');
+const { decryptBuffer } = require('./backup-crypto.cjs');
 
 const EJSON = mongoose.mongo.BSON.EJSON;
 const uri =
   process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/crf_platform';
+const passphrase = process.env.BACKUP_PASSPHRASE || '';
 
 function latestBackupDir() {
   const root = path.resolve(__dirname, '../../../backups');
@@ -40,6 +42,12 @@ async function main() {
   }
 
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  if (manifest.encrypted && !passphrase) {
+    console.error(
+      '该备份已加密，请设置 BACKUP_PASSPHRASE 环境变量后重试。',
+    );
+    process.exit(1);
+  }
   console.log(`准备恢复备份：${targetDir}`);
   console.log(`来源数据库：${manifest.database}，创建于 ${manifest.createdAt}`);
 
@@ -47,14 +55,18 @@ async function main() {
   const db = mongoose.connection.db;
 
   for (const item of manifest.collections) {
-    const file = path.join(targetDir, `${item.name}.json`);
+    const plainFile = path.join(targetDir, `${item.name}.json`);
+    const encryptedFile = path.join(targetDir, `${item.name}.json.enc`);
+    const file = manifest.encrypted ? encryptedFile : plainFile;
     if (!fs.existsSync(file)) {
-      console.warn(`跳过缺失文件：${item.name}.json`);
+      console.warn(`跳过缺失文件：${path.basename(file)}`);
       continue;
     }
-    const documents = EJSON.parse(fs.readFileSync(file, 'utf8'), {
-      relaxed: false,
-    });
+    const raw = fs.readFileSync(file);
+    const text = manifest.encrypted
+      ? decryptBuffer(raw, passphrase)
+      : raw.toString('utf8');
+    const documents = EJSON.parse(text, { relaxed: false });
     const collection = db.collection(item.name);
     await collection.deleteMany({});
     if (documents.length > 0) {

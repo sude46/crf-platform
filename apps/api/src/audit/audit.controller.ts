@@ -3,7 +3,16 @@ import type {
   AuditEntityType,
   PaginatedAuditLogs,
 } from '@crf/shared';
-import { Controller, Get, Header, Query, UseGuards } from '@nestjs/common';
+import { createHash } from 'crypto';
+import {
+  Controller,
+  Get,
+  Header,
+  Query,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
+import type { Response } from 'express';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RequirePermissions } from '../auth/permissions.decorator';
@@ -23,13 +32,28 @@ export class AuditController {
   @Header('Content-Type', 'text/csv; charset=utf-8')
   @Header('Content-Disposition', 'attachment; filename="audit-trail.csv"')
   @ApiOperation({ summary: '导出稽查轨迹 CSV' })
-  exportCsv(@Query() query: ListAuditQuery): Promise<string> {
-    return this.auditService.exportCsv({
+  async exportCsv(
+    @Query() query: ListAuditQuery,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<string> {
+    const csv = await this.auditService.exportCsv({
       subjectId: query.subjectId,
       stage: query.stage,
       action: query.action as AuditAction | undefined,
       entityType: query.entityType as AuditEntityType | undefined,
     });
+    res.setHeader(
+      'X-Audit-Digest',
+      createHash('sha256').update(csv).digest('hex'),
+    );
+    return csv;
+  }
+
+  @Get('verify')
+  @RequirePermissions('audit:read')
+  @ApiOperation({ summary: '校验审计链完整性' })
+  verify(@Query('subjectId') subjectId?: string) {
+    return this.auditService.verify(subjectId);
   }
 
   @Get()

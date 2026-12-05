@@ -6,10 +6,12 @@
 const fs = require('fs');
 const path = require('path');
 const mongoose = require('mongoose');
+const { encryptBuffer } = require('./backup-crypto.cjs');
 
 const EJSON = mongoose.mongo.BSON.EJSON;
 const uri =
   process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/crf_platform';
+const passphrase = process.env.BACKUP_PASSPHRASE || '';
 const dbName = new URL(uri).pathname.replace(/^\//, '') || 'crf_platform';
 const stamp = new Date()
   .toISOString()
@@ -29,8 +31,15 @@ async function main() {
     database: dbName,
     createdAt: new Date().toISOString(),
     uri,
+    encrypted: Boolean(passphrase),
     collections: [],
   };
+
+  if (!passphrase) {
+    console.warn(
+      '[安全提示] 未设置 BACKUP_PASSPHRASE，备份将以明文保存，生产环境请务必设置。',
+    );
+  }
 
   for (const { name } of collections) {
     if (name.startsWith('system.')) {
@@ -38,7 +47,14 @@ async function main() {
     }
     const documents = await db.collection(name).find({}).toArray();
     const text = EJSON.stringify(documents, undefined, 0, { relaxed: false });
-    fs.writeFileSync(path.join(targetDir, `${name}.json`), text, 'utf8');
+    if (passphrase) {
+      fs.writeFileSync(
+        path.join(targetDir, `${name}.json.enc`),
+        encryptBuffer(text, passphrase),
+      );
+    } else {
+      fs.writeFileSync(path.join(targetDir, `${name}.json`), text, 'utf8');
+    }
     manifest.collections.push({ name, count: documents.length });
     console.log(`已导出 ${name}：${documents.length} 条`);
   }

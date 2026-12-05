@@ -1,4 +1,9 @@
-import { USER_ROLES, type UserRole } from '@crf/shared';
+import {
+  PASSWORD_PATTERN,
+  PASSWORD_RULE_MESSAGE,
+  USER_ROLES,
+  type UserRole,
+} from '@crf/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsBoolean,
@@ -6,6 +11,7 @@ import {
   IsIn,
   IsOptional,
   IsString,
+  Matches,
   MaxLength,
   MinLength,
 } from 'class-validator';
@@ -25,10 +31,9 @@ export class CreateUserDto {
   @IsIn(USER_ROLES, { message: '角色取值不合法' })
   role: UserRole;
 
-  @ApiProperty({ description: '初始密码，至少 6 位' })
+  @ApiProperty({ description: '初始密码' })
   @IsString()
-  @MinLength(6, { message: '密码至少 6 位' })
-  @MaxLength(64, { message: '密码最多 64 位' })
+  @Matches(PASSWORD_PATTERN, { message: PASSWORD_RULE_MESSAGE })
   password: string;
 }
 
@@ -45,11 +50,10 @@ export class UpdateUserDto {
   @IsIn(USER_ROLES, { message: '角色取值不合法' })
   role?: UserRole;
 
-  @ApiPropertyOptional({ description: '重置密码，至少 6 位' })
+  @ApiPropertyOptional({ description: '重置密码' })
   @IsOptional()
   @IsString()
-  @MinLength(6, { message: '密码至少 6 位' })
-  @MaxLength(64, { message: '密码最多 64 位' })
+  @Matches(PASSWORD_PATTERN, { message: PASSWORD_RULE_MESSAGE })
   password?: string;
 
   @ApiPropertyOptional({ description: '是否启用' })

@@ -10,6 +10,10 @@ import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import * as bcrypt from 'bcryptjs';
 import { Model } from 'mongoose';
+import {
+  AuditService,
+  type AuditFieldChange,
+} from '../audit/audit.service';
 import { CreateUserDto, UpdateUserDto } from './dto/user.dto';
 import { User, type UserDocument } from './user.schema';
 
@@ -20,6 +24,7 @@ export class UsersService implements OnModuleInit {
   constructor(
     @InjectModel(User.name) private readonly userModel: Model<User>,
     private readonly config: ConfigService,
+    private readonly auditService: AuditService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -66,6 +71,7 @@ export class UsersService implements OnModuleInit {
       email: user.email,
       name: user.name,
       role: user.role,
+      mustChangePassword: user.mustChangePassword ?? false,
     };
   }
 
@@ -97,7 +103,10 @@ export class UsersService implements OnModuleInit {
     return users.map((user) => this.toAccount(user));
   }
 
-  async createUser(dto: CreateUserDto): Promise<UserAccount> {
+  async createUser(
+    dto: CreateUserDto,
+    operator: AuthUser,
+  ): Promise<UserAccount> {
     const email = dto.email.toLowerCase().trim();
     const existing = await this.findByEmail(email);
     if (existing) {
@@ -108,8 +117,31 @@ export class UsersService implements OnModuleInit {
       name: dto.name.trim(),
       role: dto.role,
       active: true,
+      mustChangePassword: true,
       passwordHash: await bcrypt.hash(dto.password, 10),
     });
+    await this.auditService.record(
+      {
+        action: 'user.create',
+        entityType: 'user',
+        entityId: created._id.toString(),
+        operator,
+      },
+      [
+        {
+          path: 'email',
+          label: '账号邮箱',
+          oldValue: '',
+          newValue: created.email,
+        },
+        {
+          path: 'role',
+          label: '角色',
+          oldValue: '',
+          newValue: created.role,
+        },
+      ],
+    );
     return this.toAccount(created);
   }
 
@@ -122,6 +154,11 @@ export class UsersService implements OnModuleInit {
     if (!user) {
       throw new NotFoundException('账号不存在');
     }
+    const before = {
+      name: user.name,
+      role: user.role,
+      active: user.active,
+    };
 
     if (id === operator.id) {
       if (dto.active === false) {
@@ -157,8 +194,58 @@ export class UsersService implements OnModuleInit {
     }
     if (dto.password !== undefined) {
       user.passwordHash = await bcrypt.hash(dto.password, 10);
+      user.mustChangePassword = true;
+      user.tokenVersion = (user.tokenVersion ?? 0) + 1;
+    }
+    if (dto.active === false) {
+      user.tokenVersion = (user.tokenVersion ?? 0) + 1;
     }
     await user.save();
+
+    const changes: AuditFieldChange[] = [];
+    if (before.name !== user.name) {
+      changes.push({
+        path: 'name',
+        label: '姓名',
+        oldValue: before.name,
+        newValue: user.name,
+      });
+    }
+    if (before.role !== user.role) {
+      changes.push({
+        path: 'role',
+        label: '角色',
+        oldValue: before.role,
+        newValue: user.role,
+      });
+    }
+    if (before.active !== user.active) {
+      changes.push({
+        path: 'active',
+        label: '启用状态',
+        oldValue: before.active ? '启用' : '停用',
+        newValue: user.active ? '启用' : '停用',
+      });
+    }
+    if (dto.password !== undefined) {
+      changes.push({
+        path: 'password',
+        label: '密码',
+        oldValue: '已设置',
+        newValue: '管理员重置',
+      });
+    }
+    if (changes.length > 0) {
+      await this.auditService.record(
+        {
+          action: 'user.update',
+          entityType: 'user',
+          entityId: user._id.toString(),
+          operator,
+        },
+        changes,
+      );
+    }
     return this.toAccount(user);
   }
 
@@ -172,5 +259,25 @@ export class UsersService implements OnModuleInit {
       return false;
     }
     return bcrypt.compare(password, user.passwordHash);
+  }
+
+  /** 递增令牌版本，使已签发的访问/刷新令牌全部失效。 */
+  async incrementTokenVersion(id: string): Promise<void> {
+    await this.userModel
+      .updateOne({ _id: id }, { $inc: { tokenVersion: 1 } })
+      .exec();
+  }
+
+  /** 设置新密码并清除强制改密标记，同时使旧令牌失效。 */
+  async setPassword(id: string, passwordHash: string): Promise<void> {
+    await this.userModel
+      .updateOne(
+        { _id: id },
+        {
+          $set: { passwordHash, mustChangePassword: false },
+          $inc: { tokenVersion: 1 },
+        },
+      )
+      .exec();
   }
 }

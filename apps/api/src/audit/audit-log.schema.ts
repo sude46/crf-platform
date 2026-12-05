@@ -56,6 +56,12 @@ export class AuditLog {
 
   @Prop({ default: '' })
   operatorRole: string;
+
+  @Prop({ default: '', index: true })
+  prevHash: string;
+
+  @Prop({ default: '', index: true })
+  hash: string;
 }
 
 export type AuditLogDocument = HydratedDocument<AuditLog>;

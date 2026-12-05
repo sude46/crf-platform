@@ -13,6 +13,7 @@ import {
 } from '@crf/shared';
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
+import { createHash } from 'crypto';
 import { Model } from 'mongoose';
 import { AuditLog, AuditLogDocument } from './audit-log.schema';
 
@@ -74,17 +75,66 @@ function csvCell(value: unknown): string {
 @Injectable()
 export class AuditService {
   private readonly logger = new Logger(AuditService.name);
+  private writeQueue: Promise<void> = Promise.resolve();
 
   constructor(
     @InjectModel(AuditLog.name)
     private readonly auditModel: Model<AuditLog>,
   ) {}
 
+  private computeHash(prevHash: string, fields: string[]): string {
+    return createHash('sha256')
+      .update([prevHash, ...fields].join('|'))
+      .digest('hex');
+  }
+
+  private hashFields(input: {
+    action: string;
+    entityType: string;
+    entityId: string;
+    subjectId: string;
+    subjectNo: string;
+    stage: string;
+    fieldPath: string;
+    fieldLabel: string;
+    oldValue: string;
+    newValue: string;
+    reason: string;
+    operatorId: string;
+    operatorName: string;
+    operatorRole: string;
+  }): string[] {
+    return [
+      input.action,
+      input.entityType,
+      input.entityId,
+      input.subjectId,
+      input.subjectNo,
+      input.stage,
+      input.fieldPath,
+      input.fieldLabel,
+      input.oldValue,
+      input.newValue,
+      input.reason,
+      input.operatorId,
+      input.operatorName,
+      input.operatorRole,
+    ];
+  }
+
   private async writeOne(
     context: AuditContext,
     change: AuditFieldChange | null,
   ): Promise<void> {
-    await this.auditModel.create({
+    const previous = await this.auditModel
+      .findOne({ hash: { $ne: '' } })
+      .sort({ _id: -1 })
+      .select('hash')
+      .lean()
+      .exec();
+    const prevHash = previous?.hash ?? '';
+
+    const record = {
       action: context.action,
       entityType: context.entityType,
       entityId: context.entityId,
@@ -99,31 +149,89 @@ export class AuditService {
       operatorId: context.operator.id,
       operatorName: context.operator.name,
       operatorRole: context.operator.role,
-    });
+    };
+    const hash = this.computeHash(prevHash, this.hashFields(record));
+    await this.auditModel.create({ ...record, prevHash, hash });
   }
 
   /**
    * 记录一次操作。字段级变更按字段逐条落库；无字段变更时记录一条操作摘要。
+   * 写入串行执行并按前序哈希链接，保证审计链顺序稳定。
    */
   async record(
     context: AuditContext,
     changes: AuditFieldChange[] = [],
   ): Promise<void> {
-    try {
-      if (changes.length === 0) {
-        await this.writeOne(context, null);
-        return;
+    this.writeQueue = this.writeQueue
+      .then(async () => {
+        const entries: Array<AuditFieldChange | null> =
+          changes.length > 0 ? changes : [null];
+        for (const change of entries) {
+          await this.writeOne(context, change);
+        }
+      })
+      .catch((error) => {
+        this.logger.error(
+          `审计日志写入失败：${AUDIT_ACTION_LABELS[context.action]} ${context.entityId}`,
+          error instanceof Error ? error.stack : String(error),
+        );
+      });
+    return this.writeQueue;
+  }
+
+  /** 校验审计链是否完整（按受试者可选过滤）。 */
+  async verify(subjectId?: string): Promise<{
+    ok: boolean;
+    checked: number;
+    legacy: number;
+    brokenAt: string | null;
+  }> {
+    const filter = subjectId ? { subjectId } : {};
+    const documents = await this.auditModel
+      .find(filter)
+      .sort({ _id: 1 })
+      .exec();
+
+    let prevHash = '';
+    let checked = 0;
+    let legacy = 0;
+    for (const document of documents) {
+      if (!document.hash) {
+        legacy += 1;
+        continue;
       }
-      for (const change of changes) {
-        await this.writeOne(context, change);
-      }
-    } catch (error) {
-      // 审计落库失败不应阻断业务写入，但必须留下服务端日志便于追查。
-      this.logger.error(
-        `审计日志写入失败：${AUDIT_ACTION_LABELS[context.action]} ${context.entityId}`,
-        error instanceof Error ? error.stack : String(error),
+      const expected = this.computeHash(
+        prevHash,
+        this.hashFields({
+          action: document.action,
+          entityType: document.entityType,
+          entityId: document.entityId,
+          subjectId: document.subjectId,
+          subjectNo: document.subjectNo,
+          stage: document.stage,
+          fieldPath: document.fieldPath,
+          fieldLabel: document.fieldLabel,
+          oldValue: document.oldValue,
+          newValue: document.newValue,
+          reason: document.reason,
+          operatorId: document.operatorId,
+          operatorName: document.operatorName,
+          operatorRole: document.operatorRole,
+        }),
       );
+      if (document.prevHash !== prevHash || document.hash !== expected) {
+        return {
+          ok: false,
+          checked,
+          legacy,
+          brokenAt: document._id.toString(),
+        };
+      }
+      prevHash = document.hash;
+      checked += 1;
     }
+
+    return { ok: true, checked, legacy, brokenAt: null };
   }
 
   private toItem(document: AuditLogDocument): AuditLogItem {
@@ -208,6 +316,7 @@ export class AuditService {
       '原因',
       '操作人',
       '角色',
+      '记录哈希',
     ];
 
     const rows = documents.map((document) => {
@@ -224,6 +333,7 @@ export class AuditService {
         item.reason,
         item.operatorName,
         USER_ROLE_LABELS[item.operatorRole as UserRole] ?? item.operatorRole,
+        document.hash ?? '',
       ]
         .map((cell) => csvCell(cell))
         .join(',');

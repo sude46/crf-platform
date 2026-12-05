@@ -18,6 +18,12 @@ export class User {
 
   @Prop({ default: true })
   active: boolean;
+
+  @Prop({ default: 0 })
+  tokenVersion: number;
+
+  @Prop({ default: false })
+  mustChangePassword: boolean;
 }
 
 export type UserDocument = HydratedDocument<User>;

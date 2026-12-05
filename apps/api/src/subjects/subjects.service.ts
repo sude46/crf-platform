@@ -974,9 +974,13 @@ export class SubjectsService {
         : DEFAULT_FOLLOW_UP_DAYS;
     const followUpPlan = this.buildFollowUpPlan(document, stages, followUpDays);
     const qualityFlags = this.buildQualityFlags(document, followUpPlan, queries);
+    const summary = this.toSummary(document);
+    if (study?.name) {
+      summary.studyName = study.name;
+    }
 
     return {
-      ...this.toSummary(document),
+      ...summary,
       stages,
       followUpPlan,
       qualityFlags,

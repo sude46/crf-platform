@@ -82,11 +82,19 @@ export class AdverseEventsService {
   }
 
   async list(subjectId: string): Promise<AdverseEventItem[]> {
-    const documents = await this.aeModel
-      .find({ subjectId })
-      .sort({ createdAt: -1 })
-      .exec();
-    return documents.map((document) => this.toItem(document));
+    const [documents, subject] = await Promise.all([
+      this.aeModel.find({ subjectId }).sort({ createdAt: -1 }).exec(),
+      this.subjectModel.findById(subjectId).select('name').lean().exec(),
+    ]);
+    const currentName =
+      subject && typeof subject.name === 'string' ? subject.name : '';
+    return documents.map((document) => {
+      const item = this.toItem(document);
+      if (currentName) {
+        item.subjectName = currentName;
+      }
+      return item;
+    });
   }
 
   async create(

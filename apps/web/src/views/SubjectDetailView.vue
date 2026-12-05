@@ -3,6 +3,14 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import {
+  AE_OUTCOMES,
+  AE_OUTCOME_LABELS,
+  AE_RELATIONS,
+  AE_RELATION_LABELS,
+  AE_REPORT_STATUSES,
+  AE_REPORT_STATUS_LABELS,
+  AE_SEVERITIES,
+  AE_SEVERITY_LABELS,
   AUDIT_ACTION_LABELS,
   DATA_QUERY_STATUS_LABELS,
   DEVIATION_STATUS_LABELS,
@@ -14,6 +22,11 @@ import {
   STUDY_CRITERION_TYPE_LABELS,
   SUBJECT_SEX_LABELS,
   SUBJECT_STATUS_LABELS,
+  type AdverseEventItem,
+  type AeOutcome,
+  type AeRelation,
+  type AeReportStatus,
+  type AeSeverity,
   type AuditLogItem,
   type DeviationItem,
   type DeviationType,
@@ -40,6 +53,12 @@ import {
   listDeviations,
   resolveDeviation,
 } from '@/api/deviations';
+import {
+  createAdverseEvent,
+  deleteAdverseEvent,
+  listAdverseEvents,
+  updateAdverseEvent,
+} from '@/api/adverse-events';
 import { usePermission } from '@/composables/usePermission';
 
 const route = useRoute();
@@ -228,6 +247,137 @@ async function loadDeviations(): Promise<void> {
   }
 }
 
+const adverseEvents = ref<AdverseEventItem[]>([]);
+const aeLoading = ref(false);
+const aeDialogVisible = ref(false);
+const aeSaving = ref(false);
+const editingAeId = ref<string | null>(null);
+const aeForm = reactive({
+  term: '',
+  startDate: '',
+  endDate: '',
+  severity: 'mild' as AeSeverity,
+  serious: false,
+  relation: 'unrelated' as AeRelation,
+  treatment: '',
+  outcome: 'ongoing' as AeOutcome,
+  reportStatus: 'not_reported' as AeReportStatus,
+  reportNote: '',
+});
+
+const seriousAeCount = computed(
+  () => adverseEvents.value.filter((item) => item.serious).length,
+);
+
+function resetAeForm(): void {
+  aeForm.term = '';
+  aeForm.startDate = '';
+  aeForm.endDate = '';
+  aeForm.severity = 'mild';
+  aeForm.serious = false;
+  aeForm.relation = 'unrelated';
+  aeForm.treatment = '';
+  aeForm.outcome = 'ongoing';
+  aeForm.reportStatus = 'not_reported';
+  aeForm.reportNote = '';
+}
+
+function openAeDialog(item?: AdverseEventItem): void {
+  resetAeForm();
+  if (item) {
+    editingAeId.value = item.id;
+    aeForm.term = item.term;
+    aeForm.startDate = item.startDate;
+    aeForm.endDate = item.endDate;
+    aeForm.severity = item.severity;
+    aeForm.serious = item.serious;
+    aeForm.relation = item.relation;
+    aeForm.treatment = item.treatment;
+    aeForm.outcome = item.outcome;
+    aeForm.reportStatus = item.reportStatus;
+    aeForm.reportNote = item.reportNote;
+  } else {
+    editingAeId.value = null;
+  }
+  aeDialogVisible.value = true;
+}
+
+async function submitAe(): Promise<void> {
+  if (!aeForm.term.trim()) {
+    ElMessage.warning('请填写不良事件名称');
+    return;
+  }
+  aeSaving.value = true;
+  try {
+    const payload = {
+      term: aeForm.term.trim(),
+      startDate: aeForm.startDate,
+      endDate: aeForm.endDate,
+      severity: aeForm.severity,
+      serious: aeForm.serious,
+      relation: aeForm.relation,
+      treatment: aeForm.treatment.trim(),
+      outcome: aeForm.outcome,
+      reportStatus: aeForm.reportStatus,
+      reportNote: aeForm.reportNote.trim(),
+    };
+    if (editingAeId.value) {
+      await updateAdverseEvent(editingAeId.value, payload);
+      ElMessage.success('不良事件已更新');
+    } else {
+      await createAdverseEvent({ subjectId, ...payload });
+      ElMessage.success('不良事件已登记');
+    }
+    aeDialogVisible.value = false;
+    await loadAdverseEvents();
+  } catch (error) {
+    ElMessage.error(getErrorMessage(error, '保存不良事件失败'));
+  } finally {
+    aeSaving.value = false;
+  }
+}
+
+async function removeAe(item: AdverseEventItem): Promise<void> {
+  try {
+    await ElMessageBox.confirm(
+      `删除不良事件「${item.term}」后不可恢复，确认删除？`,
+      '删除不良事件',
+      {
+        type: 'warning',
+        confirmButtonText: '删除',
+        cancelButtonText: '取消',
+      },
+    );
+  } catch {
+    return;
+  }
+  try {
+    await deleteAdverseEvent(item.id);
+    ElMessage.success('不良事件已删除');
+    await loadAdverseEvents();
+  } catch (error) {
+    ElMessage.error(getErrorMessage(error, '删除失败'));
+  }
+}
+
+async function loadAdverseEvents(): Promise<void> {
+  aeLoading.value = true;
+  try {
+    adverseEvents.value = await listAdverseEvents(subjectId);
+  } catch {
+    adverseEvents.value = [];
+  } finally {
+    aeLoading.value = false;
+  }
+}
+
+function severityType(value: AeSeverity): 'info' | 'warning' | 'danger' {
+  if (value === 'severe') {
+    return 'danger';
+  }
+  return value === 'moderate' ? 'warning' : 'info';
+}
+
 function followUpPlanFor(stage: string): FollowUpPlanItem | undefined {
   return followUpPlanMap.value.get(stage);
 }
@@ -390,6 +540,7 @@ async function load(): Promise<void> {
       sections.value = [];
     }
     await loadDeviations();
+    await loadAdverseEvents();
     if (can('audit:read')) {
       auditLoading.value = true;
       try {
@@ -812,6 +963,98 @@ onMounted(load);
         </div>
       </section>
 
+      <section v-loading="aeLoading" class="panel">
+        <header class="panel-header">
+          <h3>
+            不良事件 / SAE
+            <span v-if="seriousAeCount > 0" class="sae-count">
+              {{ seriousAeCount }} 例 SAE
+            </span>
+          </h3>
+          <el-button
+            v-if="can('subject:write')"
+            size="small"
+            type="primary"
+            plain
+            @click="openAeDialog()"
+          >
+            登记不良事件
+          </el-button>
+        </header>
+
+        <ul v-if="adverseEvents.length > 0" class="deviation-list">
+          <li
+            v-for="item in adverseEvents"
+            :key="item.id"
+            class="deviation-item"
+            :class="{ 'is-sae': item.serious }"
+          >
+            <div class="query-head">
+              <el-tag v-if="item.serious" type="danger" size="small" effect="dark">
+                SAE
+              </el-tag>
+              <span class="query-stage">{{ item.term }}</span>
+              <el-tag
+                size="small"
+                :type="severityType(item.severity)"
+                effect="light"
+              >
+                {{ AE_SEVERITY_LABELS[item.severity] }}
+              </el-tag>
+              <span v-if="item.startDate" class="query-field">
+                {{ item.startDate }}
+                {{ item.endDate ? `至 ${item.endDate}` : '起' }}
+              </span>
+              <span class="query-time">{{ formatDate(item.createdAt) }}</span>
+            </div>
+            <p class="query-message">
+              与试验相关性：{{ AE_RELATION_LABELS[item.relation] }}；转归：{{
+                AE_OUTCOME_LABELS[item.outcome]
+              }}
+            </p>
+            <p v-if="item.treatment" class="deviation-action">
+              处理措施：{{ item.treatment }}
+            </p>
+            <div class="query-foot">
+              <span class="query-meta">
+                {{ item.createdByName || '系统' }} 登记
+              </span>
+              <el-tag
+                size="small"
+                :type="item.reportStatus === 'not_reported' ? 'warning' : 'success'"
+                effect="light"
+              >
+                {{ AE_REPORT_STATUS_LABELS[item.reportStatus] }}
+              </el-tag>
+              <span v-if="item.reportNote" class="query-resolution">
+                {{ item.reportNote }}
+              </span>
+              <el-button
+                v-if="can('subject:write')"
+                text
+                type="primary"
+                size="small"
+                @click="openAeDialog(item)"
+              >
+                编辑
+              </el-button>
+              <el-button
+                v-if="can('subject:write')"
+                text
+                type="danger"
+                size="small"
+                @click="removeAe(item)"
+              >
+                删除
+              </el-button>
+            </div>
+          </li>
+        </ul>
+        <div v-else class="query-empty">
+          暂未登记不良事件。发生 SAE 时请及时记录、跟踪转归并上报。
+        </div>
+      </section>
+
       <section v-if="can('audit:read')" v-loading="auditLoading" class="panel">
         <header class="panel-header">
           <h3>操作记录</h3>
@@ -1002,6 +1245,115 @@ onMounted(load);
           @click="submitResolveDeviation"
         >
           确认处理
+        </el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog
+      v-model="aeDialogVisible"
+      :title="editingAeId ? '编辑不良事件' : '登记不良事件'"
+      width="520px"
+    >
+      <el-form label-position="top">
+        <el-form-item label="事件名称" required>
+          <el-input
+            v-model="aeForm.term"
+            placeholder="例如：术后发热"
+            maxlength="200"
+          />
+        </el-form-item>
+        <el-form-item label="是否 SAE">
+          <el-radio-group v-model="aeForm.serious">
+            <el-radio :value="false">一般不良事件</el-radio>
+            <el-radio :value="true">严重不良事件（SAE）</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <div class="ae-row">
+          <el-form-item label="严重程度">
+            <el-select v-model="aeForm.severity" class="full-width">
+              <el-option
+                v-for="value in AE_SEVERITIES"
+                :key="value"
+                :label="AE_SEVERITY_LABELS[value]"
+                :value="value"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="与试验相关性">
+            <el-select v-model="aeForm.relation" class="full-width">
+              <el-option
+                v-for="value in AE_RELATIONS"
+                :key="value"
+                :label="AE_RELATION_LABELS[value]"
+                :value="value"
+              />
+            </el-select>
+          </el-form-item>
+        </div>
+        <div class="ae-row">
+          <el-form-item label="开始日期">
+            <el-date-picker
+              v-model="aeForm.startDate"
+              type="date"
+              value-format="YYYY-MM-DD"
+              placeholder="开始日期"
+              class="full-width"
+            />
+          </el-form-item>
+          <el-form-item label="结束日期">
+            <el-date-picker
+              v-model="aeForm.endDate"
+              type="date"
+              value-format="YYYY-MM-DD"
+              placeholder="结束日期"
+              class="full-width"
+            />
+          </el-form-item>
+        </div>
+        <el-form-item label="转归">
+          <el-select v-model="aeForm.outcome" class="full-width">
+            <el-option
+              v-for="value in AE_OUTCOMES"
+              :key="value"
+              :label="AE_OUTCOME_LABELS[value]"
+              :value="value"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="处理措施">
+          <el-input
+            v-model="aeForm.treatment"
+            type="textarea"
+            :rows="2"
+            maxlength="1000"
+            show-word-limit
+            placeholder="选填，例如：对症处理后缓解"
+          />
+        </el-form-item>
+        <div class="ae-row">
+          <el-form-item label="上报状态">
+            <el-select v-model="aeForm.reportStatus" class="full-width">
+              <el-option
+                v-for="value in AE_REPORT_STATUSES"
+                :key="value"
+                :label="AE_REPORT_STATUS_LABELS[value]"
+                :value="value"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="上报说明">
+            <el-input
+              v-model="aeForm.reportNote"
+              placeholder="报告编号或上报日期"
+              maxlength="500"
+            />
+          </el-form-item>
+        </div>
+      </el-form>
+      <template #footer>
+        <el-button @click="aeDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="aeSaving" @click="submitAe">
+          {{ editingAeId ? '保存' : '登记' }}
         </el-button>
       </template>
     </el-dialog>
@@ -1454,5 +1806,34 @@ onMounted(load);
   color: var(--text-muted);
   font-size: 12px;
   line-height: 1.6;
+}
+
+.deviation-item.is-sae {
+  border-left: 3px solid var(--danger);
+}
+
+.sae-count {
+  display: inline-flex;
+  align-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 6px;
+  margin-left: 6px;
+  border-radius: 9px;
+  color: #9c2f22;
+  font-size: 11px;
+  font-weight: 600;
+  background: #fdecea;
+  vertical-align: 1px;
+}
+
+.ae-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.ae-row :deep(.el-form-item) {
+  margin-bottom: 18px;
 }
 </style>

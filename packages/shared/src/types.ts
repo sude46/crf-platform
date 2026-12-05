@@ -122,6 +122,31 @@ export interface TemplateSchema {
 
 export type SubmissionStatus = 'draft' | 'submitted';
 
+export const SUBJECT_STATUSES = [
+  'screening',
+  'enrolled',
+  'completed',
+  'withdrawn',
+] as const;
+
+export type SubjectStatus = (typeof SUBJECT_STATUSES)[number];
+
+export const SUBJECT_STATUS_LABELS: Record<SubjectStatus, string> = {
+  screening: '筛选中',
+  enrolled: '已入组',
+  completed: '已完成',
+  withdrawn: '已退出',
+};
+
+export const SUBJECT_SEXES = ['male', 'female'] as const;
+
+export type SubjectSex = (typeof SUBJECT_SEXES)[number];
+
+export const SUBJECT_SEX_LABELS: Record<SubjectSex, string> = {
+  male: '男',
+  female: '女',
+};
+
 export interface FlatField {
   path: string;
   label: string;

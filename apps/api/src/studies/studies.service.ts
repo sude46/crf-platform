@@ -27,6 +27,8 @@ export interface StudySummary {
   startDate: string;
   endDate: string;
   followUpDays: number[];
+  inclusionCriteria: string[];
+  exclusionCriteria: string[];
   subjectCount: number;
   createdAt: string | null;
   updatedAt: string | null;
@@ -59,6 +61,12 @@ export class StudiesService {
     );
   }
 
+  private normalizeCriteria(criteria?: string[]): string[] {
+    return (criteria ?? [])
+      .map((item) => item.trim())
+      .filter((item) => item.length > 0);
+  }
+
   private toSummary(document: StudyDocument, subjectCount: number): StudySummary {
     const timestamps = document as unknown as {
       createdAt?: Date;
@@ -73,6 +81,8 @@ export class StudiesService {
       startDate: document.startDate,
       endDate: document.endDate,
       followUpDays: document.followUpDays ?? DEFAULT_FOLLOW_UP_DAYS,
+      inclusionCriteria: document.inclusionCriteria ?? [],
+      exclusionCriteria: document.exclusionCriteria ?? [],
       subjectCount,
       createdAt: toIso(timestamps.createdAt),
       updatedAt: toIso(timestamps.updatedAt),
@@ -144,6 +154,8 @@ export class StudiesService {
       startDate: dto.startDate ?? '',
       endDate: dto.endDate ?? '',
       followUpDays: this.normalizeDays(dto.followUpDays),
+      inclusionCriteria: this.normalizeCriteria(dto.inclusionCriteria),
+      exclusionCriteria: this.normalizeCriteria(dto.exclusionCriteria),
       createdBy: user.id,
       updatedBy: user.id,
     });
@@ -180,6 +192,8 @@ export class StudiesService {
       startDate: document.startDate,
       endDate: document.endDate,
       followUpDays: [...(document.followUpDays ?? [])].join(' / '),
+      inclusionCriteria: (document.inclusionCriteria ?? []).join('；'),
+      exclusionCriteria: (document.exclusionCriteria ?? []).join('；'),
     };
     if (dto.code !== undefined) {
       const code = dto.code.trim();
@@ -204,6 +218,12 @@ export class StudiesService {
     if (dto.followUpDays !== undefined) {
       document.followUpDays = this.normalizeDays(dto.followUpDays);
     }
+    if (dto.inclusionCriteria !== undefined) {
+      document.inclusionCriteria = this.normalizeCriteria(dto.inclusionCriteria);
+    }
+    if (dto.exclusionCriteria !== undefined) {
+      document.exclusionCriteria = this.normalizeCriteria(dto.exclusionCriteria);
+    }
     document.updatedBy = user.id;
     await document.save();
 
@@ -215,6 +235,8 @@ export class StudiesService {
       startDate: '开始日期',
       endDate: '结束日期',
       followUpDays: '随访计划',
+      inclusionCriteria: '入选标准',
+      exclusionCriteria: '排除标准',
     };
     const after: Record<string, unknown> = {
       name: document.name,
@@ -225,6 +247,8 @@ export class StudiesService {
       startDate: document.startDate,
       endDate: document.endDate,
       followUpDays: [...(document.followUpDays ?? [])].join(' / '),
+      inclusionCriteria: (document.inclusionCriteria ?? []).join('；'),
+      exclusionCriteria: (document.exclusionCriteria ?? []).join('；'),
     };
     const beforeFormatted: Record<string, unknown> = {
       ...before,

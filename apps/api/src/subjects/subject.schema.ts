@@ -1,5 +1,9 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import type { SubjectSex, SubjectStatus } from '@crf/shared';
+import type {
+  SubjectCriterionResult,
+  SubjectSex,
+  SubjectStatus,
+} from '@crf/shared';
 import type { HydratedDocument } from 'mongoose';
 
 @Schema({
@@ -32,10 +36,27 @@ export class Subject {
 
   @Prop({
     type: String,
-    enum: ['screening', 'enrolled', 'completed', 'withdrawn'],
+    enum: ['screening', 'enrolled', 'completed', 'withdrawn', 'screen_failed'],
     default: 'screening',
   })
   status: SubjectStatus;
+
+  @Prop({
+    type: [
+      {
+        _id: false,
+        criterionId: String,
+        type: String,
+        text: String,
+        passed: Boolean,
+      },
+    ],
+    default: [],
+  })
+  criterionResults: SubjectCriterionResult[];
+
+  @Prop({ default: '' })
+  screenFailureReason: string;
 
   @Prop({ default: '' })
   note: string;

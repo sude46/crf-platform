@@ -19,6 +19,8 @@ import type { AuthUser, DataQueryStatus, StageKey } from '@crf/shared';
 export interface DataQueryItem {
   id: string;
   subjectId: string;
+  subjectNo: string;
+  subjectName: string;
   submissionId: string;
   stage: StageKey;
   fieldKey: string;
@@ -53,19 +55,29 @@ export class DataQueriesService {
     private readonly auditService: AuditService,
   ) {}
 
-  private async findSubjectNo(subjectId: string): Promise<string> {
+  private async findSubject(
+    subjectId: string,
+  ): Promise<{ subjectNo: string; name: string } | null> {
     const subject = await this.subjectModel
       .findById(subjectId)
-      .select('subjectNo')
+      .select('subjectNo name')
       .exec();
-    return subject?.subjectNo ?? '';
+    if (!subject) {
+      return null;
+    }
+    return { subjectNo: subject.subjectNo, name: subject.name };
   }
 
-  private toItem(document: DataQueryDocument): DataQueryItem {
+  private toItem(
+    document: DataQueryDocument,
+    subject?: { subjectNo: string; name: string } | null,
+  ): DataQueryItem {
     const timestamps = document as unknown as { createdAt?: Date };
     return {
       id: document._id.toString(),
       subjectId: document.subjectId,
+      subjectNo: subject?.subjectNo ?? '',
+      subjectName: subject?.name ?? '',
       submissionId: document.submissionId,
       stage: document.stage,
       fieldKey: document.fieldKey,
@@ -105,7 +117,32 @@ export class DataQueriesService {
       .find(filter)
       .sort({ status: 1, createdAt: -1 })
       .exec();
-    return documents.map((document) => this.toItem(document));
+    const subjectIds = [
+      ...new Set(documents.map((document) => document.subjectId).filter(Boolean)),
+    ];
+    const subjects = subjectIds.length
+      ? await this.subjectModel
+          .find({ _id: { $in: subjectIds } })
+          .select('subjectNo name')
+          .exec()
+      : [];
+    const subjectMap = new Map(
+      subjects.map((subject) => [
+        subject._id.toString(),
+        { subjectNo: subject.subjectNo, name: subject.name },
+      ]),
+    );
+    return documents.map((document) =>
+      this.toItem(document, subjectMap.get(document.subjectId)),
+    );
+  }
+
+  async summary(): Promise<{ openCount: number; total: number }> {
+    const [openCount, total] = await Promise.all([
+      this.queryModel.countDocuments({ status: 'open' }).exec(),
+      this.queryModel.countDocuments().exec(),
+    ]);
+    return { openCount, total };
   }
 
   async create(dto: CreateDataQueryDto, user: AuthUser): Promise<DataQueryItem> {
@@ -152,7 +189,7 @@ export class DataQueriesService {
         },
       ],
     );
-    return this.toItem(created);
+    return this.toItem(created, subject);
   }
 
   async resolve(
@@ -170,13 +207,14 @@ export class DataQueriesService {
     document.resolvedBy = user.id;
     document.resolvedByName = user.name;
     await document.save();
+    const subject = await this.findSubject(document.subjectId);
     await this.auditService.record(
       {
         action: 'query.resolve',
         entityType: 'query',
         entityId: document._id.toString(),
         subjectId: document.subjectId,
-        subjectNo: await this.findSubjectNo(document.subjectId),
+        subjectNo: subject?.subjectNo ?? '',
         stage: document.stage,
         operator: user,
       },
@@ -195,7 +233,7 @@ export class DataQueriesService {
         },
       ],
     );
-    return this.toItem(document);
+    return this.toItem(document, subject);
   }
 
   async reopen(id: string, user: AuthUser): Promise<DataQueryItem> {
@@ -206,13 +244,14 @@ export class DataQueriesService {
     document.resolvedBy = '';
     document.resolvedByName = '';
     await document.save();
+    const subject = await this.findSubject(document.subjectId);
     await this.auditService.record(
       {
         action: 'query.reopen',
         entityType: 'query',
         entityId: document._id.toString(),
         subjectId: document.subjectId,
-        subjectNo: await this.findSubjectNo(document.subjectId),
+        subjectNo: subject?.subjectNo ?? '',
         stage: document.stage,
         operator: user,
       },
@@ -225,7 +264,7 @@ export class DataQueriesService {
         },
       ],
     );
-    return this.toItem(document);
+    return this.toItem(document, subject);
   }
 
   async removeBySubject(subjectId: string): Promise<void> {

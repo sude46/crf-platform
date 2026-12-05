@@ -9,6 +9,8 @@ import {
   type FollowUpStatus,
   type QualityFlag,
   type StageKey,
+  type StudyCriterionType,
+  type SubjectCriterionResult,
   type SubjectSex,
   type SubjectStatus,
   type SubmissionStatus,
@@ -28,7 +30,9 @@ import {
   DataQueriesService,
   type DataQueryItem,
 } from '../queries/data-queries.service';
+import { DeviationsService } from '../deviations/deviations.service';
 import { StudiesService } from '../studies/studies.service';
+import type { StudyDocument } from '../studies/study.schema';
 import { TemplatesService } from '../templates/templates.service';
 import { Submission } from '../submissions/submission.schema';
 import {
@@ -47,6 +51,8 @@ export interface SubjectSummary {
   phone: string;
   status: SubjectStatus;
   note: string;
+  criterionResults: SubjectCriterionResult[];
+  screenFailureReason: string;
   studyId: string;
   studyName: string;
   screeningDate: string;
@@ -123,6 +129,7 @@ export class SubjectsService {
     private readonly templatesService: TemplatesService,
     private readonly studiesService: StudiesService,
     private readonly dataQueriesService: DataQueriesService,
+    private readonly deviationsService: DeviationsService,
     private readonly auditService: AuditService,
   ) {}
 
@@ -138,6 +145,8 @@ export class SubjectsService {
       phone: '联系电话',
       status: '状态',
       note: '备注',
+      criterionResults: '入排标准',
+      screenFailureReason: '筛选失败原因',
       studyName: '研究项目',
       screeningDate: '筛选日期',
       enrollmentDate: '入组日期',
@@ -150,6 +159,14 @@ export class SubjectsService {
       }
       if (key === 'status') {
         return SUBJECT_STATUS_LABELS[value as SubjectStatus] ?? (value ?? '');
+      }
+      if (key === 'criterionResults') {
+        if (!Array.isArray(value)) {
+          return '';
+        }
+        return (value as SubjectCriterionResult[])
+          .map((item) => `${item.text}：${item.passed ? '符合' : '不符合'}`)
+          .join('；');
       }
       return value ?? '';
     };
@@ -185,6 +202,8 @@ export class SubjectsService {
       phone: document.phone,
       status: document.status,
       note: document.note,
+      criterionResults: document.criterionResults ?? [],
+      screenFailureReason: document.screenFailureReason ?? '',
       studyId: document.studyId ?? '',
       studyName: document.studyName ?? '',
       screeningDate: document.screeningDate ?? '',
@@ -231,6 +250,47 @@ export class SubjectsService {
     }
   }
 
+  /** 按研究项目当前入排标准生成受试者判定快照，未提交的条目沿用历史或视为通过。 */
+  private buildCriteriaResults(
+    study: StudyDocument | null,
+    provided?: Array<{ criterionId: string; passed: boolean }>,
+    previous: SubjectCriterionResult[] = [],
+  ): SubjectCriterionResult[] {
+    if (!study) {
+      return [];
+    }
+    const providedMap = new Map(
+      (provided ?? []).map((item) => [item.criterionId, item.passed]),
+    );
+    const previousMap = new Map(
+      previous.map((item) => [item.criterionId, item.passed]),
+    );
+    const results: SubjectCriterionResult[] = [];
+
+    const append = (type: StudyCriterionType, texts: string[]): void => {
+      texts.forEach((text, index) => {
+        const criterionId = `${type}-${index}`;
+        const passed = providedMap.has(criterionId)
+          ? Boolean(providedMap.get(criterionId))
+          : previousMap.get(criterionId) ?? true;
+        results.push({ criterionId, type, text, passed });
+      });
+    };
+
+    append('inclusion', study.inclusionCriteria ?? []);
+    append('exclusion', study.exclusionCriteria ?? []);
+    return results;
+  }
+
+  private assertScreeningReason(
+    status: SubjectStatus,
+    reason: string,
+  ): void {
+    if (status === 'screen_failed' && !reason.trim()) {
+      throw new BadRequestException('筛选失败时必须填写筛选失败原因');
+    }
+  }
+
   async create(dto: CreateSubjectDto, user: AuthUser): Promise<SubjectDetail> {
     const userId = user.id;
     const template = await this.templatesService.findOne(dto.templateId).catch(() => null);
@@ -241,20 +301,30 @@ export class SubjectsService {
       throw new BadRequestException('该模板尚未发布，请先发布模板版本');
     }
 
-    let study: { id: string; name: string } | null = null;
+    let study: StudyDocument | null = null;
     if (dto.studyId) {
-      const document = await this.studiesService
+      study = await this.studiesService
         .findDocument(dto.studyId)
         .catch(() => null);
-      if (!document) {
+      if (!study) {
         throw new BadRequestException('研究项目不存在');
       }
-      study = { id: document._id.toString(), name: document.name };
     }
 
     const screeningDate = dto.screeningDate ?? '';
     const enrollmentDate = dto.enrollmentDate ?? '';
     this.assertDateOrder(screeningDate, enrollmentDate);
+
+    const criterionResults = this.buildCriteriaResults(
+      study,
+      dto.criteriaResults,
+    );
+    let status = dto.status ?? 'screening';
+    if (criterionResults.some((item) => !item.passed)) {
+      status = 'screen_failed';
+    }
+    const screenFailureReason = (dto.screenFailureReason ?? '').trim();
+    this.assertScreeningReason(status, screenFailureReason);
 
     const created = await this.subjectModel.create({
       subjectNo: await this.generateSubjectNo(),
@@ -262,10 +332,12 @@ export class SubjectsService {
       sex: dto.sex ?? 'male',
       birthDate: dto.birthDate ?? '',
       phone: dto.phone?.trim() ?? '',
-      status: dto.status ?? 'screening',
+      status,
       note: dto.note?.trim() ?? '',
-      studyId: study?.id ?? '',
-      studyName: study?.name ?? '',
+      criterionResults,
+      screenFailureReason,
+      studyId: study ? study._id.toString() : '',
+      studyName: study ? study.name : '',
       screeningDate,
       enrollmentDate,
       withdrawalDate: '',
@@ -496,6 +568,7 @@ export class SubjectsService {
     user: AuthUser,
   ): Promise<SubjectDetail> {
     const subject = await this.findDocument(id);
+    const previousStudyId = subject.studyId;
     const before = {
       name: subject.name,
       sex: subject.sex,
@@ -503,6 +576,8 @@ export class SubjectsService {
       phone: subject.phone,
       status: subject.status,
       note: subject.note,
+      criterionResults: subject.criterionResults ?? [],
+      screenFailureReason: subject.screenFailureReason ?? '',
       studyName: subject.studyName,
       screeningDate: subject.screeningDate,
       enrollmentDate: subject.enrollmentDate,
@@ -526,21 +601,46 @@ export class SubjectsService {
     if (dto.note !== undefined) {
       subject.note = dto.note.trim();
     }
+    let study: StudyDocument | null = null;
+    let studyChanged = false;
     if (dto.studyId !== undefined) {
       if (!dto.studyId) {
         subject.studyId = '';
         subject.studyName = '';
+        studyChanged = Boolean(previousStudyId);
       } else {
-        const study = await this.studiesService
+        study = await this.studiesService
           .findDocument(dto.studyId)
           .catch(() => null);
         if (!study) {
           throw new BadRequestException('研究项目不存在');
         }
+        studyChanged = study._id.toString() !== previousStudyId;
         subject.studyId = study._id.toString();
         subject.studyName = study.name;
       }
+    } else if (dto.criteriaResults !== undefined && subject.studyId) {
+      study = await this.studiesService
+        .findDocument(subject.studyId)
+        .catch(() => null);
     }
+    if (dto.studyId !== undefined || dto.criteriaResults !== undefined) {
+      subject.criterionResults = this.buildCriteriaResults(
+        study,
+        dto.criteriaResults,
+        studyChanged ? [] : subject.criterionResults ?? [],
+      );
+    }
+    if (dto.screenFailureReason !== undefined) {
+      subject.screenFailureReason = dto.screenFailureReason.trim();
+    }
+    if ((subject.criterionResults ?? []).some((item) => !item.passed)) {
+      subject.status = 'screen_failed';
+    }
+    this.assertScreeningReason(
+      subject.status,
+      subject.screenFailureReason ?? '',
+    );
     if (dto.screeningDate !== undefined) {
       subject.screeningDate = dto.screeningDate;
     }
@@ -563,6 +663,8 @@ export class SubjectsService {
       phone: subject.phone,
       status: subject.status,
       note: subject.note,
+      criterionResults: subject.criterionResults ?? [],
+      screenFailureReason: subject.screenFailureReason ?? '',
       studyName: subject.studyName,
       screeningDate: subject.screeningDate,
       enrollmentDate: subject.enrollmentDate,
@@ -608,6 +710,7 @@ export class SubjectsService {
     await Promise.all([
       this.submissionModel.deleteMany({ subjectId: id }).exec(),
       this.dataQueriesService.removeBySubject(id),
+      this.deviationsService.removeBySubject(id),
     ]);
     await subject.deleteOne();
   }

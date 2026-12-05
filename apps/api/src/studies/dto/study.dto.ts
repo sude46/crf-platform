@@ -63,6 +63,22 @@ export class CreateStudyDto {
   @Min(0, { each: true })
   @Max(3650, { each: true })
   followUpDays?: number[];
+
+  @ApiPropertyOptional({ description: '入选标准，每项一条', type: [String] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(30)
+  @IsString({ each: true })
+  @MaxLength(200, { each: true })
+  inclusionCriteria?: string[];
+
+  @ApiPropertyOptional({ description: '排除标准，每项一条', type: [String] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(30)
+  @IsString({ each: true })
+  @MaxLength(200, { each: true })
+  exclusionCriteria?: string[];
 }
 
 export class UpdateStudyDto {
@@ -113,4 +129,20 @@ export class UpdateStudyDto {
   @Min(0, { each: true })
   @Max(3650, { each: true })
   followUpDays?: number[];
+
+  @ApiPropertyOptional({ description: '入选标准，每项一条', type: [String] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(30)
+  @IsString({ each: true })
+  @MaxLength(200, { each: true })
+  inclusionCriteria?: string[];
+
+  @ApiPropertyOptional({ description: '排除标准，每项一条', type: [String] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(30)
+  @IsString({ each: true })
+  @MaxLength(200, { each: true })
+  exclusionCriteria?: string[];
 }

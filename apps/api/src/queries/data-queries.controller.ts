@@ -36,6 +36,12 @@ export class DataQueriesController {
     return this.dataQueriesService.list(query);
   }
 
+  @Get('summary')
+  @ApiOperation({ summary: '数据质疑待办统计' })
+  summary(): Promise<{ openCount: number; total: number }> {
+    return this.dataQueriesService.summary();
+  }
+
   @Post()
   @RequirePermissions('query:write')
   @ApiOperation({ summary: '发起数据质疑' })

@@ -40,6 +40,12 @@ export class Study {
   @Prop({ type: [Number], default: [30, 90, 180] })
   followUpDays: number[];
 
+  @Prop({ type: [String], default: [] })
+  inclusionCriteria: string[];
+
+  @Prop({ type: [String], default: [] })
+  exclusionCriteria: string[];
+
   @Prop({ default: '' })
   createdBy: string;
 

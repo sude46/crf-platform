@@ -1,6 +1,9 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
+  IsBoolean,
   IsIn,
   IsInt,
   IsOptional,
@@ -10,6 +13,7 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateNested,
 } from 'class-validator';
 import {
   SUBJECT_SEXES,
@@ -17,6 +21,17 @@ import {
   type SubjectSex,
   type SubjectStatus,
 } from '@crf/shared';
+
+export class SubjectCriterionResultDto {
+  @ApiProperty({ description: '入排标准标识，如 inclusion-0' })
+  @IsString()
+  @MinLength(1)
+  criterionId: string;
+
+  @ApiProperty({ description: '是否满足该条标准' })
+  @IsBoolean()
+  passed: boolean;
+}
 
 export class CreateSubjectDto {
   @ApiProperty({ example: '张三' })
@@ -69,6 +84,20 @@ export class CreateSubjectDto {
   @IsString()
   @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: '入组日期格式应为 YYYY-MM-DD' })
   enrollmentDate?: string;
+
+  @ApiPropertyOptional({ description: '入排标准判定结果' })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(60)
+  @ValidateNested({ each: true })
+  @Type(() => SubjectCriterionResultDto)
+  criteriaResults?: SubjectCriterionResultDto[];
+
+  @ApiPropertyOptional({ description: '筛选失败原因，筛选失败时必填' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  screenFailureReason?: string;
 
   @ApiProperty({ description: '使用的表单模板 ID' })
   @IsString()
@@ -134,6 +163,20 @@ export class UpdateSubjectDto {
   @IsString()
   @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: '退出日期格式应为 YYYY-MM-DD' })
   withdrawalDate?: string;
+
+  @ApiPropertyOptional({ description: '入排标准判定结果' })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(60)
+  @ValidateNested({ each: true })
+  @Type(() => SubjectCriterionResultDto)
+  criteriaResults?: SubjectCriterionResultDto[];
+
+  @ApiPropertyOptional({ description: '筛选失败原因，筛选失败时必填' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  screenFailureReason?: string;
 }
 
 export class ListSubjectsQuery {

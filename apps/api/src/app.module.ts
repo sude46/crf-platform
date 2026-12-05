@@ -8,6 +8,7 @@ import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { validateEnv } from './config/env.validation';
 import { DataQueriesModule } from './queries/data-queries.module';
+import { DeviationsModule } from './deviations/deviations.module';
 import { StudiesModule } from './studies/studies.module';
 import { SubmissionsModule } from './submissions/submissions.module';
 import { SubjectsModule } from './subjects/subjects.module';
@@ -40,6 +41,7 @@ import { UsersModule } from './users/users.module';
     SubjectsModule,
     StudiesModule,
     DataQueriesModule,
+    DeviationsModule,
     SubmissionsModule,
   ],
   controllers: [AppController],

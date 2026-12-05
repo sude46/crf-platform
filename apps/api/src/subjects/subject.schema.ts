@@ -5,6 +5,17 @@ import type {
   SubjectStatus,
 } from '@crf/shared';
 import type { HydratedDocument } from 'mongoose';
+import { Schema as MongooseSchema } from 'mongoose';
+
+const SubjectCriterionResultSchema = new MongooseSchema(
+  {
+    criterionId: { type: String, required: true },
+    type: { type: String, enum: ['inclusion', 'exclusion'], required: true },
+    text: { type: String, default: '' },
+    passed: { type: Boolean, default: false },
+  },
+  { _id: false },
+);
 
 @Schema({
   timestamps: true,
@@ -42,15 +53,7 @@ export class Subject {
   status: SubjectStatus;
 
   @Prop({
-    type: [
-      {
-        _id: false,
-        criterionId: String,
-        type: String,
-        text: String,
-        passed: Boolean,
-      },
-    ],
+    type: [SubjectCriterionResultSchema],
     default: [],
   })
   criterionResults: SubjectCriterionResult[];

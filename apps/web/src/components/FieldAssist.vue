@@ -174,7 +174,7 @@ onBeforeUnmount(() => {
     />
     <el-button
       size="small"
-      text
+      class="assist-button"
       native-type="button"
       :title="`语音录入${label}`"
       @click="startVoice"
@@ -183,7 +183,7 @@ onBeforeUnmount(() => {
     </el-button>
     <el-button
       size="small"
-      text
+      class="assist-button"
       native-type="button"
       :title="`识别图片文字并填入${label}`"
       @click="openOcr"
@@ -235,8 +235,24 @@ onBeforeUnmount(() => {
 .field-assist {
   display: flex;
   align-items: center;
-  gap: 4px;
-  margin-top: 2px;
+  gap: 6px;
+  margin-top: 4px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.field-assist::before {
+  content: '辅助录入';
+  margin-right: 2px;
+}
+
+.field-assist :deep(.el-button + .el-button) {
+  margin-left: 0;
+}
+
+.assist-button {
+  height: 24px;
+  padding: 0 8px;
 }
 
 .hidden-input {

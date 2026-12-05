@@ -43,6 +43,8 @@ export interface EntryResult {
   };
   submission: SubmissionDetail | null;
   sections: SectionSchema[];
+  studyLocked: boolean;
+  studyLockReason: string;
 }
 
 export interface SubmissionListParams {

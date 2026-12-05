@@ -45,6 +45,8 @@ export interface SubjectDetail extends SubjectSummary {
   qualityFlags: QualityFlag[];
   queries: DataQueryItem[];
   openQueryCount: number;
+  studyLocked: boolean;
+  studyLockReason: string;
 }
 
 export interface PaginatedSubjects {

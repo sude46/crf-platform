@@ -606,6 +606,7 @@ onMounted(load);
       </div>
       <el-button
         v-if="subject && can('subject:write')"
+        :disabled="subject.studyLocked"
         @click="router.push({ path: '/subjects', query: { edit: subject.id } })"
       >
         编辑信息
@@ -613,6 +614,15 @@ onMounted(load);
     </div>
 
     <template v-if="subject">
+      <el-alert
+        v-if="subject.studyLocked"
+        class="lock-alert"
+        type="warning"
+        :closable="false"
+        show-icon
+        title="该研究项目数据已锁定"
+        :description="`锁定原因：${subject.studyLockReason || '未填写'}。解锁前无法录入、提交、撤回或处理质疑。`"
+      />
       <section v-if="subject.qualityFlags.length > 0" class="panel quality-panel">
         <header class="panel-header">
           <h3>质控提醒</h3>
@@ -790,6 +800,7 @@ onMounted(load);
                 type="primary"
                 plain
                 size="small"
+                :disabled="subject.studyLocked"
                 @click="openEntry(stage.stage)"
               >
                 开始录入
@@ -798,6 +809,7 @@ onMounted(load);
                 v-else-if="stageFieldCount(stage.stage) > 0 && stage.status === 'draft'"
                 type="primary"
                 size="small"
+                :disabled="subject.studyLocked"
                 @click="openEntry(stage.stage)"
               >
                 继续录入
@@ -827,6 +839,7 @@ onMounted(load);
             size="small"
             type="primary"
             plain
+            :disabled="subject.studyLocked"
             @click="openQueryDialog"
           >
             发起质疑
@@ -863,7 +876,7 @@ onMounted(load);
                 处理：{{ query.resolution }}（{{ query.resolvedByName || '—' }}）
               </span>
               <el-button
-                v-if="can('query:resolve') && query.status === 'open'"
+                v-if="can('query:resolve') && query.status === 'open' && !subject.studyLocked"
                 text
                 type="primary"
                 size="small"
@@ -872,7 +885,7 @@ onMounted(load);
                 标记解决
               </el-button>
               <el-button
-                v-else-if="can('query:resolve')"
+                v-else-if="can('query:resolve') && !subject.studyLocked"
                 text
                 type="primary"
                 size="small"
@@ -899,6 +912,7 @@ onMounted(load);
             size="small"
             type="primary"
             plain
+            :disabled="subject.studyLocked"
             @click="openDeviationDialog"
           >
             登记偏离
@@ -938,7 +952,7 @@ onMounted(load);
                 处理：{{ item.handleNote }}（{{ item.handledByName || '—' }}）
               </span>
               <el-button
-                v-if="can('subject:write') && item.status === 'open'"
+                v-if="can('subject:write') && item.status === 'open' && !subject.studyLocked"
                 text
                 type="primary"
                 size="small"
@@ -947,7 +961,7 @@ onMounted(load);
                 标记处理
               </el-button>
               <el-button
-                v-if="can('subject:write')"
+                v-if="can('subject:write') && !subject.studyLocked"
                 text
                 type="danger"
                 size="small"
@@ -976,6 +990,7 @@ onMounted(load);
             size="small"
             type="primary"
             plain
+            :disabled="subject.studyLocked"
             @click="openAeDialog()"
           >
             登记不良事件
@@ -1030,7 +1045,7 @@ onMounted(load);
                 {{ item.reportNote }}
               </span>
               <el-button
-                v-if="can('subject:write')"
+                v-if="can('subject:write') && !subject.studyLocked"
                 text
                 type="primary"
                 size="small"
@@ -1039,7 +1054,7 @@ onMounted(load);
                 编辑
               </el-button>
               <el-button
-                v-if="can('subject:write')"
+                v-if="can('subject:write') && !subject.studyLocked"
                 text
                 type="danger"
                 size="small"
@@ -1366,6 +1381,10 @@ onMounted(load);
   align-items: center;
   gap: 12px;
   min-width: 0;
+}
+
+.lock-alert {
+  margin-bottom: 16px;
 }
 
 .back-button {

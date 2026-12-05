@@ -38,6 +38,8 @@ const loadError = ref('');
 const subjectName = ref('');
 const subjectNo = ref('');
 const templateName = ref('');
+const studyLocked = ref(false);
+const studyLockReason = ref('');
 const sections = ref<SectionSchema[]>([]);
 const submission = ref<SubmissionDetail | null>(null);
 const data = ref<Record<string, unknown>>({});
@@ -45,7 +47,9 @@ const errors = ref<FieldError[]>([]);
 const formRef = ref<{ validate: () => FieldError[] } | null>(null);
 
 const submitted = computed(() => submission.value?.status === 'submitted');
-const readonly = computed(() => submitted.value || !can('submission:write'));
+const readonly = computed(
+  () => submitted.value || studyLocked.value || !can('submission:write'),
+);
 const configured = computed(() => sections.value.length > 0);
 
 const stageLabel = computed(() =>
@@ -88,6 +92,8 @@ async function load(): Promise<void> {
     subjectName.value = result.subject.name;
     subjectNo.value = result.subject.subjectNo;
     templateName.value = result.subject.templateName;
+    studyLocked.value = result.studyLocked;
+    studyLockReason.value = result.studyLockReason;
     sections.value = result.sections;
     submission.value = result.submission;
     data.value = mergeWithSchema(
@@ -234,14 +240,14 @@ onMounted(() => {
       <div v-if="configured" class="entry-actions">
         <template v-if="submitted">
           <el-button
-            v-if="can('submission:reopen')"
+            v-if="can('submission:reopen') && !studyLocked"
             :loading="reopening"
             @click="reopen"
           >
             撤回修改
           </el-button>
         </template>
-        <template v-else-if="can('submission:write')">
+        <template v-else-if="can('submission:write') && !studyLocked">
           <el-button :loading="saving" @click="saveDraft">保存草稿</el-button>
           <el-button
             v-if="can('submission:submit')"
@@ -269,6 +275,15 @@ onMounted(() => {
         电子签名：{{ submission.signedByName }} · {{ formatDate(submission.signedAt) }}
       </span>
     </div>
+
+    <el-alert
+      v-if="studyLocked"
+      type="warning"
+      :closable="false"
+      show-icon
+      title="该研究项目数据已锁定"
+      :description="`锁定原因：${studyLockReason || '未填写'}。解锁前无法保存、提交或撤回。`"
+    />
 
     <el-alert
       v-if="submitted"

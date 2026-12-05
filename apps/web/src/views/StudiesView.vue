@@ -16,6 +16,8 @@ import {
   createStudy,
   deleteStudy,
   listStudies,
+  lockStudy,
+  unlockStudy,
   updateStudy,
   type StudySummary,
 } from '@/api/studies';
@@ -62,6 +64,45 @@ const drawerTitle = computed(() =>
 const totalSubjects = computed(() =>
   studies.value.reduce((total, item) => total + item.subjectCount, 0),
 );
+
+const lockDialogVisible = ref(false);
+const lockSaving = ref(false);
+const lockMode = ref<'lock' | 'unlock'>('lock');
+const lockReason = ref('');
+const lockingStudy = ref<StudySummary | null>(null);
+
+function openLockDialog(study: StudySummary): void {
+  lockingStudy.value = study;
+  lockMode.value = study.dataLocked ? 'unlock' : 'lock';
+  lockReason.value = '';
+  lockDialogVisible.value = true;
+}
+
+async function submitLock(): Promise<void> {
+  if (!lockingStudy.value) {
+    return;
+  }
+  if (lockMode.value === 'lock' && !lockReason.value.trim()) {
+    ElMessage.warning('请填写锁定原因');
+    return;
+  }
+  lockSaving.value = true;
+  try {
+    if (lockMode.value === 'lock') {
+      await lockStudy(lockingStudy.value.id, lockReason.value.trim());
+      ElMessage.success('项目数据已锁定');
+    } else {
+      await unlockStudy(lockingStudy.value.id, lockReason.value.trim());
+      ElMessage.success('项目数据已解锁');
+    }
+    lockDialogVisible.value = false;
+    await load();
+  } catch (error) {
+    ElMessage.error(getErrorMessage(error, '操作失败'));
+  } finally {
+    lockSaving.value = false;
+  }
+}
 
 function formatPeriod(study: StudySummary): string {
   if (study.startDate && study.endDate) {
@@ -242,6 +283,17 @@ onMounted(load);
             </el-tag>
           </template>
         </el-table-column>
+        <el-table-column label="数据锁定" width="100">
+          <template #default="{ row }">
+            <el-tag
+              size="small"
+              :type="row.dataLocked ? 'danger' : 'info'"
+              effect="plain"
+            >
+              {{ row.dataLocked ? '已锁定' : '未锁定' }}
+            </el-tag>
+          </template>
+        </el-table-column>
         <el-table-column label="研究周期" width="210">
           <template #default="{ row }">
             <span class="text-secondary">{{ formatPeriod(row) }}</span>
@@ -269,12 +321,20 @@ onMounted(load);
         <el-table-column
           v-if="can('study:write')"
           label="操作"
-          width="130"
+          width="200"
           fixed="right"
         >
           <template #default="{ row }">
             <el-button text type="primary" size="small" @click="openEdit(row)">
               编辑
+            </el-button>
+            <el-button
+              text
+              :type="row.dataLocked ? 'warning' : 'primary'"
+              size="small"
+              @click="openLockDialog(row)"
+            >
+              {{ row.dataLocked ? '解锁' : '锁定' }}
             </el-button>
             <el-button
               v-if="can('study:delete')"
@@ -390,6 +450,44 @@ onMounted(load);
         </el-button>
       </template>
     </el-drawer>
+
+    <el-dialog
+      v-model="lockDialogVisible"
+      :title="lockMode === 'lock' ? '锁定项目数据' : '解锁项目数据'"
+      width="460px"
+    >
+      <p class="lock-context">
+        {{ lockingStudy?.name }}
+        <template v-if="lockingStudy?.dataLocked">
+          · 当前锁定原因：{{ lockingStudy.lockReason || '未填写' }}
+        </template>
+      </p>
+      <el-input
+        v-model="lockReason"
+        type="textarea"
+        :rows="3"
+        maxlength="500"
+        show-word-limit
+        :placeholder="
+          lockMode === 'lock'
+            ? '请填写锁定原因，例如：数据库锁定，等待统计分析'
+            : '选填，说明解锁原因'
+        "
+      />
+      <p v-if="lockMode === 'lock'" class="lock-tip">
+        锁定后该项目的受试者建档、数据录入、提交与撤回、质疑处理等写操作将全部停止。
+      </p>
+      <template #footer>
+        <el-button @click="lockDialogVisible = false">取消</el-button>
+        <el-button
+          :type="lockMode === 'lock' ? 'danger' : 'primary'"
+          :loading="lockSaving"
+          @click="submitLock"
+        >
+          {{ lockMode === 'lock' ? '确认锁定' : '确认解锁' }}
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -456,5 +554,19 @@ onMounted(load);
 
 .followup-inputs :deep(.el-input-number) {
   width: 100%;
+}
+
+.lock-context {
+  margin: 0 0 12px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.lock-tip {
+  margin: 10px 0 0;
+  color: var(--warning);
+  font-size: 12px;
+  line-height: 1.6;
 }
 </style>

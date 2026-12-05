@@ -12,6 +12,10 @@ export interface StudySummary {
   followUpDays: number[];
   inclusionCriteria: string[];
   exclusionCriteria: string[];
+  dataLocked: boolean;
+  lockReason: string;
+  lockedAt: string | null;
+  lockedByName: string;
   subjectCount: number;
   createdAt: string | null;
   updatedAt: string | null;
@@ -49,4 +53,24 @@ export async function updateStudy(
 
 export async function deleteStudy(id: string): Promise<void> {
   await http.delete(`/studies/${id}`);
+}
+
+export async function lockStudy(
+  id: string,
+  reason: string,
+): Promise<StudySummary> {
+  const { data } = await http.post<StudySummary>(`/studies/${id}/lock`, {
+    reason,
+  });
+  return data;
+}
+
+export async function unlockStudy(
+  id: string,
+  reason: string,
+): Promise<StudySummary> {
+  const { data } = await http.post<StudySummary>(`/studies/${id}/unlock`, {
+    reason,
+  });
+  return data;
 }

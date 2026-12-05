@@ -17,6 +17,10 @@ import {
   type TemplateStatus,
 } from '@crf/shared';
 import { getErrorMessage } from '@/api/http';
+import {
+  getOverviewAnalytics,
+  type OverviewAnalytics,
+} from '@/api/analytics';
 import { listSubjects, type SubjectSummary } from '@/api/subjects';
 import { listSubmissions, type SubmissionDetail } from '@/api/submissions';
 import { listTemplates, type TemplateSummary } from '@/api/templates';
@@ -33,6 +37,32 @@ const submittedTotal = ref(0);
 const recentSubjects = ref<SubjectSummary[]>([]);
 const drafts = ref<SubmissionDetail[]>([]);
 const templates = ref<TemplateSummary[]>([]);
+const analytics = ref<OverviewAnalytics | null>(null);
+
+const maxEnrollment = computed(() =>
+  Math.max(1, ...(analytics.value?.enrollmentTrend.map((item) => item.count) ?? [1])),
+);
+
+const maxQuery = computed(() =>
+  Math.max(
+    1,
+    ...(analytics.value?.queryTrend.flatMap((item) => [
+      item.created,
+      item.resolved,
+    ]) ?? [1]),
+  ),
+);
+
+function barHeight(value: number, max: number): string {
+  if (value <= 0) {
+    return '3%';
+  }
+  return `${Math.max(6, Math.round((value / max) * 100))}%`;
+}
+
+function openOverdue(item: { subjectId: string }): void {
+  void router.push(`/subjects/${item.subjectId}`);
+}
 
 const publishedTemplates = computed(() =>
   templates.value.filter((item) => item.status === 'published'),
@@ -109,7 +139,7 @@ function formatDate(value: string | null): string {
 async function load(): Promise<void> {
   loading.value = true;
   try {
-    const [all, enrolled, draftList, submitted, recent, templateList] =
+    const [all, enrolled, draftList, submitted, recent, templateList, overview] =
       await Promise.all([
         listSubjects({ page: 1, pageSize: 1 }),
         listSubjects({ status: 'enrolled', page: 1, pageSize: 1 }),
@@ -117,6 +147,7 @@ async function load(): Promise<void> {
         listSubmissions({ status: 'submitted', page: 1, pageSize: 1 }),
         listSubjects({ page: 1, pageSize: 6 }),
         listTemplates(),
+        getOverviewAnalytics(),
       ]);
     subjectTotal.value = all.total;
     enrolledTotal.value = enrolled.total;
@@ -125,6 +156,7 @@ async function load(): Promise<void> {
     drafts.value = draftList.items;
     recentSubjects.value = recent.items;
     templates.value = templateList;
+    analytics.value = overview;
   } catch (error) {
     ElMessage.error(getErrorMessage(error, '概览数据加载失败'));
   } finally {
@@ -181,6 +213,117 @@ onMounted(load);
           <strong class="metric-value">{{ item.value }}</strong>
           <span class="metric-hint">{{ item.hint }}</span>
         </div>
+      </div>
+    </section>
+
+    <section v-if="analytics" class="chart-grid">
+      <div class="panel chart-card">
+        <header class="panel-header">
+          <h3>近 6 个月入组趋势</h3>
+          <span class="muted">按入组日期统计</span>
+        </header>
+        <div class="bar-chart">
+          <div
+            v-for="item in analytics.enrollmentTrend"
+            :key="item.month"
+            class="bar-col"
+          >
+            <span class="bar-value">{{ item.count }}</span>
+            <div class="bar-track">
+              <div
+                class="bar-fill"
+                :style="{ height: barHeight(item.count, maxEnrollment) }"
+              ></div>
+            </div>
+            <span class="bar-label">{{ item.month.slice(5) }}月</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel chart-card">
+        <header class="panel-header">
+          <h3>近 7 天质疑趋势</h3>
+          <div class="chart-legend">
+            <span class="legend-dot is-created"></span>新增
+            <span class="legend-dot is-resolved"></span>解决
+          </div>
+        </header>
+        <div class="bar-chart">
+          <div
+            v-for="item in analytics.queryTrend"
+            :key="item.date"
+            class="bar-col"
+          >
+            <span class="bar-value">{{ item.created }}/{{ item.resolved }}</span>
+            <div class="bar-track bar-track-pair">
+              <div
+                class="bar-fill is-created"
+                :style="{ height: barHeight(item.created, maxQuery) }"
+              ></div>
+              <div
+                class="bar-fill is-resolved"
+                :style="{ height: barHeight(item.resolved, maxQuery) }"
+              ></div>
+            </div>
+            <span class="bar-label">{{ item.date.slice(5) }}</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section v-if="analytics" class="chart-grid chart-grid-bottom">
+      <div class="panel chart-card">
+        <header class="panel-header">
+          <h3>各阶段完成率</h3>
+          <span class="muted">已提交阶段数 / 受试者总数</span>
+        </header>
+        <div class="stage-rate-list">
+          <div
+            v-for="item in analytics.stageCompletion"
+            :key="item.stage"
+            class="stage-rate-row"
+          >
+            <span class="stage-rate-label">{{ STAGE_LABELS[item.stage] }}</span>
+            <el-progress
+              class="stage-rate-bar"
+              :percentage="item.rate"
+              :stroke-width="8"
+              :show-text="false"
+            />
+            <span class="stage-rate-value">{{ item.submitted }}/{{ item.total }}</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel chart-card">
+        <header class="panel-header">
+          <h3>随访逾期清单</h3>
+          <span class="muted">
+            {{ analytics.overdueFollowUps.length }} 条待跟进
+          </span>
+        </header>
+        <div v-if="analytics.overdueFollowUps.length > 0" class="overdue-list">
+          <div
+            v-for="item in analytics.overdueFollowUps"
+            :key="`${item.subjectId}-${item.stage}`"
+            class="overdue-row"
+            @click="openOverdue(item)"
+          >
+            <div class="overdue-main">
+              <strong>
+                <span class="mono">{{ item.subjectNo }}</span> {{ item.name }}
+              </strong>
+              <span>
+                {{ STAGE_LABELS[item.stage as StageKey] }} · 计划
+                {{ item.plannedDate }}
+              </span>
+            </div>
+            <el-tag size="small" type="danger" effect="light">
+              逾期 {{ item.daysOverdue }} 天
+            </el-tag>
+          </div>
+        </div>
+        <div v-else class="draft-empty">暂无逾期随访</div>
       </div>
     </section>
 
@@ -656,6 +799,178 @@ onMounted(load);
   .workflow-step {
     border-right: 0;
     border-bottom: 1px solid var(--border);
+  }
+}
+
+.chart-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.chart-grid-bottom {
+  align-items: start;
+}
+
+.chart-card {
+  padding-bottom: 16px;
+}
+
+.bar-chart {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px 4px;
+}
+
+.bar-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+
+.bar-value {
+  color: var(--text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.bar-track {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  width: 100%;
+  height: 110px;
+  padding: 4px;
+  border-radius: 4px;
+  background: var(--surface-muted);
+}
+
+.bar-fill {
+  width: 100%;
+  border-radius: 3px;
+  background: var(--primary);
+  transition: height 0.3s ease;
+}
+
+.bar-track-pair .bar-fill {
+  flex: 1;
+}
+
+.bar-fill.is-created {
+  background: #d98f2b;
+}
+
+.bar-fill.is-resolved {
+  background: #3c9d70;
+}
+
+.bar-label {
+  color: var(--text-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.chart-legend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.legend-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.legend-dot.is-created {
+  background: #d98f2b;
+}
+
+.legend-dot.is-resolved {
+  margin-left: 8px;
+  background: #3c9d70;
+}
+
+.stage-rate-list {
+  display: grid;
+  gap: 10px;
+  padding: 14px 20px 4px;
+}
+
+.stage-rate-row {
+  display: grid;
+  grid-template-columns: 64px 1fr 56px;
+  align-items: center;
+  gap: 10px;
+}
+
+.stage-rate-label {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.stage-rate-value {
+  color: var(--text-muted);
+  font-size: 11px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.stage-rate-bar {
+  width: 100%;
+}
+
+.overdue-list {
+  padding: 4px 0;
+}
+
+.overdue-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 18px;
+  border-bottom: 1px solid #f0f3f7;
+  cursor: pointer;
+}
+
+.overdue-row:last-child {
+  border-bottom: 0;
+}
+
+.overdue-row:hover {
+  background: var(--surface-muted);
+}
+
+.overdue-main {
+  min-width: 0;
+}
+
+.overdue-main strong {
+  display: block;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.overdue-main span {
+  display: block;
+  margin-top: 3px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+@media (max-width: 1100px) {
+  .chart-grid {
+    grid-template-columns: 1fr;
   }
 }
 </style>

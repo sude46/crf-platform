@@ -8,6 +8,7 @@ import HomeView from '@/views/HomeView.vue';
 import LoginView from '@/views/LoginView.vue';
 import SubjectDetailView from '@/views/SubjectDetailView.vue';
 import SubjectsView from '@/views/SubjectsView.vue';
+import StudiesView from '@/views/StudiesView.vue';
 import TemplatesView from '@/views/TemplatesView.vue';
 
 const router = createRouter({
@@ -28,6 +29,12 @@ const router = createRouter({
           name: 'home',
           component: HomeView,
           meta: { title: '概览', subtitle: '项目运行情况与最近动态' },
+        },
+        {
+          path: 'studies',
+          name: 'studies',
+          component: StudiesView,
+          meta: { title: '研究项目', subtitle: '维护项目周期与随访计划' },
         },
         {
           path: 'subjects',

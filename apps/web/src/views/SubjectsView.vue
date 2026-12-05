@@ -20,6 +20,7 @@ import {
   type SubjectSummary,
 } from '@/api/subjects';
 import { listTemplates, type TemplateSummary } from '@/api/templates';
+import { listStudies, type StudySummary } from '@/api/studies';
 
 const route = useRoute();
 const router = useRouter();
@@ -34,9 +35,11 @@ const filters = reactive({
   keyword: '',
   status: '' as SubjectStatus | '',
   templateId: '',
+  studyId: '',
 });
 
 const templates = ref<TemplateSummary[]>([]);
+const studies = ref<StudySummary[]>([]);
 
 const drawerVisible = ref(false);
 const editingId = ref<string | null>(null);
@@ -50,6 +53,9 @@ const form = reactive({
   phone: '',
   status: 'screening' as SubjectStatus,
   note: '',
+  studyId: '',
+  screeningDate: '',
+  enrollmentDate: '',
   templateId: '',
 });
 
@@ -98,6 +104,14 @@ async function loadTemplates(): Promise<void> {
   }
 }
 
+async function loadStudies(): Promise<void> {
+  try {
+    studies.value = await listStudies();
+  } catch (error) {
+    ElMessage.error(getErrorMessage(error, '研究项目加载失败'));
+  }
+}
+
 async function load(): Promise<void> {
   loading.value = true;
   try {
@@ -105,6 +119,7 @@ async function load(): Promise<void> {
       keyword: filters.keyword.trim() || undefined,
       status: filters.status || undefined,
       templateId: filters.templateId || undefined,
+      studyId: filters.studyId || undefined,
       page: page.value,
       pageSize: pageSize.value,
     });
@@ -126,6 +141,7 @@ function resetFilters(): void {
   filters.keyword = '';
   filters.status = '';
   filters.templateId = '';
+  filters.studyId = '';
   page.value = 1;
   void load();
 }
@@ -137,6 +153,9 @@ function resetForm(): void {
   form.phone = '';
   form.status = 'screening';
   form.note = '';
+  form.studyId = studies.value.find((item) => item.status === 'active')?.id ?? '';
+  form.screeningDate = '';
+  form.enrollmentDate = '';
   form.templateId = publishedTemplates.value[0]?.id ?? '';
 }
 
@@ -154,6 +173,9 @@ function openEdit(row: SubjectSummary): void {
   form.phone = row.phone;
   form.status = row.status;
   form.note = row.note;
+  form.studyId = row.studyId;
+  form.screeningDate = row.screeningDate || '';
+  form.enrollmentDate = row.enrollmentDate || '';
   form.templateId = row.templateId;
   drawerVisible.value = true;
 }
@@ -177,6 +199,9 @@ async function submit(): Promise<void> {
         phone: form.phone.trim(),
         status: form.status,
         note: form.note.trim(),
+        studyId: form.studyId,
+        screeningDate: form.screeningDate,
+        enrollmentDate: form.enrollmentDate,
       });
       ElMessage.success('受试者信息已更新');
       drawerVisible.value = false;
@@ -189,6 +214,9 @@ async function submit(): Promise<void> {
         phone: form.phone.trim(),
         status: form.status,
         note: form.note.trim(),
+        studyId: form.studyId,
+        screeningDate: form.screeningDate,
+        enrollmentDate: form.enrollmentDate,
         templateId: form.templateId,
       });
       ElMessage.success(`已创建受试者 ${created.subjectNo}`);
@@ -239,7 +267,7 @@ watch(pageSize, () => {
 });
 
 onMounted(async () => {
-  await loadTemplates();
+  await Promise.all([loadTemplates(), loadStudies()]);
   await load();
   if (route.query.create === '1') {
     openCreate();
@@ -273,6 +301,20 @@ onMounted(async () => {
         @keyup.enter="search"
         @clear="search"
       />
+      <el-select
+        v-model="filters.studyId"
+        placeholder="全部项目"
+        clearable
+        class="filter-select"
+        @change="search"
+      >
+        <el-option
+          v-for="study in studies"
+          :key="study.id"
+          :label="study.name"
+          :value="study.id"
+        />
+      </el-select>
       <el-select
         v-model="filters.status"
         placeholder="全部状态"
@@ -332,6 +374,16 @@ onMounted(async () => {
             >
               {{ SUBJECT_STATUS_LABELS[row.status as SubjectStatus] }}
             </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column
+          prop="studyName"
+          label="研究项目"
+          min-width="150"
+          show-overflow-tooltip
+        >
+          <template #default="{ row }">
+            <span :class="{ muted: !row.studyName }">{{ row.studyName || '未关联' }}</span>
           </template>
         </el-table-column>
         <el-table-column
@@ -416,6 +468,42 @@ onMounted(async () => {
               :value="status"
             />
           </el-select>
+        </el-form-item>
+        <el-form-item label="研究项目">
+          <el-select
+            v-model="form.studyId"
+            class="full-width"
+            placeholder="选择研究项目"
+            clearable
+          >
+            <el-option
+              v-for="study in studies"
+              :key="study.id"
+              :label="`${study.name}（${study.code}）`"
+              :value="study.id"
+            />
+          </el-select>
+          <p v-if="studies.length === 0" class="form-tip">
+            暂无研究项目，可先到研究项目中创建。
+          </p>
+        </el-form-item>
+        <el-form-item label="筛选日期">
+          <el-date-picker
+            v-model="form.screeningDate"
+            type="date"
+            value-format="YYYY-MM-DD"
+            placeholder="选择筛选日期"
+            class="full-width"
+          />
+        </el-form-item>
+        <el-form-item label="入组日期">
+          <el-date-picker
+            v-model="form.enrollmentDate"
+            type="date"
+            value-format="YYYY-MM-DD"
+            placeholder="选择入组日期"
+            class="full-width"
+          />
         </el-form-item>
         <el-form-item label="表单模板" prop="templateId">
           <el-select

@@ -1,5 +1,11 @@
-import type { SubjectSex, SubjectStatus } from '@crf/shared';
+import type {
+  FollowUpPlanItem,
+  QualityFlag,
+  SubjectSex,
+  SubjectStatus,
+} from '@crf/shared';
 import http from './http';
+import type { DataQueryItem } from './queries';
 
 export interface SubjectSummary {
   id: string;
@@ -10,6 +16,11 @@ export interface SubjectSummary {
   phone: string;
   status: SubjectStatus;
   note: string;
+  studyId: string;
+  studyName: string;
+  screeningDate: string;
+  enrollmentDate: string;
+  withdrawalDate: string;
   templateId: string;
   templateName: string;
   templateVersion: number;
@@ -27,6 +38,10 @@ export interface SubjectStageProgress {
 
 export interface SubjectDetail extends SubjectSummary {
   stages: SubjectStageProgress[];
+  followUpPlan: FollowUpPlanItem[];
+  qualityFlags: QualityFlag[];
+  queries: DataQueryItem[];
+  openQueryCount: number;
 }
 
 export interface PaginatedSubjects {
@@ -40,6 +55,7 @@ export interface SubjectListParams {
   keyword?: string;
   status?: SubjectStatus;
   templateId?: string;
+  studyId?: string;
   page?: number;
   pageSize?: number;
 }
@@ -51,6 +67,9 @@ export interface SubjectPayload {
   phone?: string;
   status?: SubjectStatus;
   note?: string;
+  studyId?: string;
+  screeningDate?: string;
+  enrollmentDate?: string;
   templateId: string;
 }
 

@@ -1,13 +1,17 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { ElMessage } from 'element-plus';
+import { ElMessage, ElMessageBox } from 'element-plus';
 import {
+  DATA_QUERY_STATUS_LABELS,
+  FOLLOW_UP_STATUS_LABELS,
   STAGES,
   STAGE_LABELS,
   SUBJECT_SEX_LABELS,
   SUBJECT_STATUS_LABELS,
+  type FollowUpPlanItem,
   type SectionSchema,
+  type StageKey,
   type SubjectSex,
   type SubjectStatus,
 } from '@crf/shared';
@@ -15,6 +19,12 @@ import { ArrowLeft } from '@element-plus/icons-vue';
 import { getErrorMessage } from '@/api/http';
 import { getSubject, type SubjectDetail } from '@/api/subjects';
 import { getTemplateVersion } from '@/api/templates';
+import {
+  createDataQuery,
+  reopenDataQuery,
+  resolveDataQuery,
+  type DataQueryItem,
+} from '@/api/queries';
 
 const route = useRoute();
 const router = useRouter();
@@ -38,6 +48,142 @@ const submittedCount = computed(
 const progressPercent = computed(() =>
   Math.round((submittedCount.value / STAGES.length) * 100),
 );
+
+const followUpPlanMap = computed(() => {
+  const map = new Map<string, FollowUpPlanItem>();
+  for (const item of subject.value?.followUpPlan ?? []) {
+    map.set(item.stage, item);
+  }
+  return map;
+});
+
+const openQueryCount = computed(
+  () => subject.value?.queries.filter((item) => item.status === 'open').length ?? 0,
+);
+
+const screeningDays = computed(() => {
+  const screening = subject.value?.screeningDate;
+  const enrollment = subject.value?.enrollmentDate;
+  if (!screening || !enrollment) {
+    return null;
+  }
+  const start = new Date(`${screening}T00:00:00`);
+  const end = new Date(`${enrollment}T00:00:00`);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+    return null;
+  }
+  return Math.max(
+    0,
+    Math.round((end.getTime() - start.getTime()) / (24 * 60 * 60 * 1000)),
+  );
+});
+
+const queryDialogVisible = ref(false);
+const querySaving = ref(false);
+const queryForm = reactive({
+  stage: 'admission' as StageKey,
+  fieldLabel: '',
+  message: '',
+});
+
+const resolveDialogVisible = ref(false);
+const resolveSaving = ref(false);
+const resolvingQuery = ref<DataQueryItem | null>(null);
+const resolveForm = reactive({ resolution: '' });
+
+function followUpPlanFor(stage: string): FollowUpPlanItem | undefined {
+  return followUpPlanMap.value.get(stage);
+}
+
+function followUpStatusLabel(stage: string): string {
+  const plan = followUpPlanFor(stage);
+  return plan ? FOLLOW_UP_STATUS_LABELS[plan.status] : '';
+}
+
+function openQueryDialog(): void {
+  const first =
+    subject.value?.stages.find((stage) => stage.status !== 'empty') ??
+    subject.value?.stages[0];
+  queryForm.stage = (first?.stage ?? 'admission') as StageKey;
+  queryForm.fieldLabel = '';
+  queryForm.message = '';
+  queryDialogVisible.value = true;
+}
+
+async function submitQuery(): Promise<void> {
+  if (!subject.value) {
+    return;
+  }
+  if (!queryForm.message.trim()) {
+    ElMessage.warning('请填写质疑内容');
+    return;
+  }
+  querySaving.value = true;
+  try {
+    await createDataQuery({
+      subjectId: subject.value.id,
+      stage: queryForm.stage,
+      fieldLabel: queryForm.fieldLabel.trim(),
+      message: queryForm.message.trim(),
+    });
+    ElMessage.success('数据质疑已发起');
+    queryDialogVisible.value = false;
+    await load();
+  } catch (error) {
+    ElMessage.error(getErrorMessage(error, '发起质疑失败'));
+  } finally {
+    querySaving.value = false;
+  }
+}
+
+function openResolveDialog(query: DataQueryItem): void {
+  resolvingQuery.value = query;
+  resolveForm.resolution = '';
+  resolveDialogVisible.value = true;
+}
+
+async function submitResolve(): Promise<void> {
+  if (!resolvingQuery.value) {
+    return;
+  }
+  if (!resolveForm.resolution.trim()) {
+    ElMessage.warning('请填写处理说明');
+    return;
+  }
+  resolveSaving.value = true;
+  try {
+    await resolveDataQuery(
+      resolvingQuery.value.id,
+      resolveForm.resolution.trim(),
+    );
+    ElMessage.success('质疑已标记为解决');
+    resolveDialogVisible.value = false;
+    await load();
+  } catch (error) {
+    ElMessage.error(getErrorMessage(error, '处理质疑失败'));
+  } finally {
+    resolveSaving.value = false;
+  }
+}
+
+async function reopenQuery(query: DataQueryItem): Promise<void> {
+  try {
+    await ElMessageBox.confirm('重新打开后该质疑将回到待处理状态，确认？', '重新打开质疑', {
+      type: 'warning',
+      confirmButtonText: '重新打开',
+      cancelButtonText: '取消',
+    });
+  } catch {
+    return;
+  }
+  try {
+    await reopenDataQuery(query.id);
+    ElMessage.success('质疑已重新打开');
+    await load();
+  } catch (error) {
+    ElMessage.error(getErrorMessage(error, '操作失败'));
+  }
+}
 
 function formatDate(value: string | null): string {
   if (!value) {
@@ -145,11 +291,28 @@ onMounted(load);
     </div>
 
     <template v-if="subject">
+      <section v-if="subject.qualityFlags.length > 0" class="panel quality-panel">
+        <header class="panel-header">
+          <h3>质控提醒</h3>
+          <span class="muted">{{ subject.qualityFlags.length }} 项待关注</span>
+        </header>
+        <ul class="quality-list">
+          <li
+            v-for="flag in subject.qualityFlags"
+            :key="flag.code"
+            :class="`is-${flag.level}`"
+          >
+            <span class="quality-dot"></span>
+            <span>{{ flag.message }}</span>
+          </li>
+        </ul>
+      </section>
+
       <section class="panel">
         <header class="panel-header">
           <h3>基本信息</h3>
           <span class="muted">
-            入组时间 {{ formatDate(subject.createdAt) }}
+            建档时间 {{ formatDate(subject.createdAt) }}
           </span>
         </header>
         <div class="panel-body">
@@ -166,11 +329,28 @@ onMounted(load);
             <el-descriptions-item label="联系电话">
               {{ subject.phone || '—' }}
             </el-descriptions-item>
+            <el-descriptions-item label="研究项目">
+              <span :class="{ muted: !subject.studyName }">
+                {{ subject.studyName || '未关联' }}
+              </span>
+            </el-descriptions-item>
             <el-descriptions-item label="表单模板">
               {{ subject.templateName }}（v{{ subject.templateVersion }}）
             </el-descriptions-item>
             <el-descriptions-item label="状态">
               {{ SUBJECT_STATUS_LABELS[subject.status] }}
+            </el-descriptions-item>
+            <el-descriptions-item label="筛选日期">
+              {{ subject.screeningDate || '—' }}
+              <span v-if="screeningDays !== null" class="inline-hint">
+                （筛选 {{ screeningDays }} 天）
+              </span>
+            </el-descriptions-item>
+            <el-descriptions-item label="入组日期">
+              {{ subject.enrollmentDate || '—' }}
+            </el-descriptions-item>
+            <el-descriptions-item v-if="subject.withdrawalDate" label="退出日期">
+              {{ subject.withdrawalDate }}
             </el-descriptions-item>
             <el-descriptions-item label="备注" :span="3">
               {{ subject.note || '—' }}
@@ -231,6 +411,15 @@ onMounted(load);
                   <span v-if="stage.submittedAt">
                     提交于 {{ formatDate(stage.submittedAt) }}
                   </span>
+                  <span
+                    v-if="followUpPlanFor(stage.stage)?.plannedDate"
+                    class="followup-meta"
+                    :class="`is-${followUpPlanFor(stage.stage)?.status}`"
+                  >
+                    计划随访 {{ followUpPlanFor(stage.stage)?.plannedDate }}（{{
+                      followUpStatusLabel(stage.stage)
+                    }}）
+                  </span>
                 </template>
                 <span v-else>该阶段暂无表单字段</span>
               </div>
@@ -264,7 +453,135 @@ onMounted(load);
           </li>
         </ul>
       </section>
+
+      <section class="panel">
+        <header class="panel-header">
+          <h3>
+            数据质疑
+            <span v-if="openQueryCount > 0" class="query-count">
+              {{ openQueryCount }}
+            </span>
+          </h3>
+          <el-button size="small" type="primary" plain @click="openQueryDialog">
+            发起质疑
+          </el-button>
+        </header>
+
+        <ul v-if="subject.queries.length > 0" class="query-list">
+          <li
+            v-for="query in subject.queries"
+            :key="query.id"
+            class="query-item"
+            :class="{ 'is-resolved': query.status === 'resolved' }"
+          >
+            <div class="query-head">
+              <el-tag
+                size="small"
+                :type="query.status === 'open' ? 'warning' : 'success'"
+                effect="light"
+              >
+                {{ DATA_QUERY_STATUS_LABELS[query.status] }}
+              </el-tag>
+              <span class="query-stage">{{ STAGE_LABELS[query.stage] }}</span>
+              <span v-if="query.fieldLabel" class="query-field">
+                {{ query.fieldLabel }}
+              </span>
+              <span class="query-time">{{ formatDate(query.createdAt) }}</span>
+            </div>
+            <p class="query-message">{{ query.message }}</p>
+            <div class="query-foot">
+              <span class="query-meta">
+                {{ query.createdByName || '系统' }} 发起
+              </span>
+              <span v-if="query.resolution" class="query-resolution">
+                处理：{{ query.resolution }}（{{ query.resolvedByName || '—' }}）
+              </span>
+              <el-button
+                v-if="query.status === 'open'"
+                text
+                type="primary"
+                size="small"
+                @click="openResolveDialog(query)"
+              >
+                标记解决
+              </el-button>
+              <el-button
+                v-else
+                text
+                type="primary"
+                size="small"
+                @click="reopenQuery(query)"
+              >
+                重新打开
+              </el-button>
+            </div>
+          </li>
+        </ul>
+        <div v-else class="query-empty">暂无数据质疑，可在核对数据后发起。</div>
+      </section>
     </template>
+
+    <el-dialog v-model="queryDialogVisible" title="发起数据质疑" width="460px">
+      <el-form label-position="top">
+        <el-form-item label="访视阶段">
+          <el-select v-model="queryForm.stage" class="full-width">
+            <el-option
+              v-for="stage in STAGES"
+              :key="stage"
+              :label="STAGE_LABELS[stage]"
+              :value="stage"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="关联字段（选填）">
+          <el-input
+            v-model="queryForm.fieldLabel"
+            placeholder="例如：收缩压"
+            maxlength="100"
+          />
+        </el-form-item>
+        <el-form-item label="质疑内容" required>
+          <el-input
+            v-model="queryForm.message"
+            type="textarea"
+            :rows="3"
+            maxlength="500"
+            show-word-limit
+            placeholder="说明需要核实的问题"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="queryDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="querySaving" @click="submitQuery">
+          发起质疑
+        </el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="resolveDialogVisible" title="处理数据质疑" width="460px">
+      <p v-if="resolvingQuery" class="resolve-context">
+        {{ STAGE_LABELS[resolvingQuery.stage] }}
+        <template v-if="resolvingQuery.fieldLabel">
+          · {{ resolvingQuery.fieldLabel }}
+        </template>
+        ：{{ resolvingQuery.message }}
+      </p>
+      <el-input
+        v-model="resolveForm.resolution"
+        type="textarea"
+        :rows="3"
+        maxlength="500"
+        show-word-limit
+        placeholder="填写核实结果或处理说明"
+      />
+      <template #footer>
+        <el-button @click="resolveDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="resolveSaving" @click="submitResolve">
+          确认解决
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -288,6 +605,169 @@ onMounted(load);
 
 .subject-no {
   color: var(--text-muted);
+}
+
+.inline-hint {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.quality-panel {
+  border-color: #f0dfbd;
+}
+
+.quality-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 18px 14px;
+  list-style: none;
+}
+
+.quality-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.quality-list li.is-danger {
+  color: #9c2f22;
+}
+
+.quality-dot {
+  width: 6px;
+  height: 6px;
+  margin-top: 7px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--warning);
+}
+
+.quality-list li.is-danger .quality-dot {
+  background: var(--danger);
+}
+
+.followup-meta.is-submitted {
+  color: var(--success);
+}
+
+.followup-meta.is-due {
+  color: var(--warning);
+}
+
+.followup-meta.is-overdue {
+  color: var(--danger);
+}
+
+.query-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  margin-left: 6px;
+  border-radius: 9px;
+  color: #99620f;
+  font-size: 11px;
+  font-weight: 600;
+  background: #fdf1dd;
+  vertical-align: 1px;
+}
+
+.query-list {
+  margin: 0;
+  padding: 6px 0;
+  list-style: none;
+}
+
+.query-item {
+  padding: 12px 18px;
+  border-bottom: 1px solid #f0f3f7;
+}
+
+.query-item:last-child {
+  border-bottom: 0;
+}
+
+.query-item.is-resolved {
+  background: var(--surface-muted);
+}
+
+.query-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.query-stage {
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.query-field {
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  color: var(--primary);
+  font-size: 11px;
+  background: var(--primary-weak);
+}
+
+.query-time {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.query-message {
+  margin: 7px 0 0;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.query-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-top: 8px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.query-resolution {
+  color: var(--text-secondary);
+}
+
+.query-foot .el-button {
+  margin-left: auto;
+}
+
+.query-empty {
+  padding: 22px 18px;
+  color: var(--text-muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.resolve-context {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border-radius: 5px;
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.full-width {
+  width: 100%;
 }
 
 .stage-progress {

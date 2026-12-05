@@ -7,6 +7,7 @@ import {
   DataBoard,
   Document,
   Files,
+  FolderOpened,
   User,
 } from '@element-plus/icons-vue';
 import { USER_ROLE_LABELS } from '@crf/shared';
@@ -19,6 +20,7 @@ const auth = useAuthStore();
 
 const navItems = [
   { label: '概览', to: '/', icon: DataBoard },
+  { label: '研究项目', to: '/studies', icon: FolderOpened },
   { label: '受试者', to: '/subjects', icon: User },
   { label: '数据管理', to: '/data', icon: Files },
   { label: '表单模板', to: '/templates', icon: Document },

@@ -1,0 +1,20 @@
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import { Subject, SubjectSchema } from '../subjects/subject.schema';
+import { TemplatesModule } from '../templates/templates.module';
+import { Submission, SubmissionSchema } from './submission.schema';
+import { SubmissionsController } from './submissions.controller';
+import { SubmissionsService } from './submissions.service';
+
+@Module({
+  imports: [
+    MongooseModule.forFeature([
+      { name: Submission.name, schema: SubmissionSchema },
+      { name: Subject.name, schema: SubjectSchema },
+    ]),
+    TemplatesModule,
+  ],
+  controllers: [SubmissionsController],
+  providers: [SubmissionsService],
+})
+export class SubmissionsModule {}

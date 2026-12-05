@@ -1,0 +1,61 @@
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import type { SubjectSex, SubjectStatus } from '@crf/shared';
+import type { HydratedDocument } from 'mongoose';
+
+@Schema({
+  timestamps: true,
+  collection: 'subjects',
+  toJSON: {
+    transform: (_doc, ret: Record<string, unknown>) => {
+      ret.id = String(ret._id);
+      delete ret._id;
+      delete ret.__v;
+      return ret;
+    },
+  },
+})
+export class Subject {
+  @Prop({ required: true, unique: true, index: true })
+  subjectNo: string;
+
+  @Prop({ required: true, trim: true })
+  name: string;
+
+  @Prop({ type: String, enum: ['male', 'female'], default: 'male' })
+  sex: SubjectSex;
+
+  @Prop({ default: '' })
+  birthDate: string;
+
+  @Prop({ default: '' })
+  phone: string;
+
+  @Prop({
+    type: String,
+    enum: ['screening', 'enrolled', 'completed', 'withdrawn'],
+    default: 'screening',
+  })
+  status: SubjectStatus;
+
+  @Prop({ default: '' })
+  note: string;
+
+  @Prop({ required: true, index: true })
+  templateId: string;
+
+  @Prop({ default: '' })
+  templateName: string;
+
+  @Prop({ default: 0 })
+  templateVersion: number;
+
+  @Prop({ default: '' })
+  createdBy: string;
+
+  @Prop({ default: '' })
+  updatedBy: string;
+}
+
+export type SubjectDocument = HydratedDocument<Subject>;
+
+export const SubjectSchema = SchemaFactory.createForClass(Subject);

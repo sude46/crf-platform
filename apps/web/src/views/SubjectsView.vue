@@ -21,9 +21,11 @@ import {
 } from '@/api/subjects';
 import { listTemplates, type TemplateSummary } from '@/api/templates';
 import { listStudies, type StudySummary } from '@/api/studies';
+import { usePermission } from '@/composables/usePermission';
 
 const route = useRoute();
 const router = useRouter();
+const { can } = usePermission();
 
 const loading = ref(false);
 const items = ref<SubjectSummary[]>([]);
@@ -269,10 +271,10 @@ watch(pageSize, () => {
 onMounted(async () => {
   await Promise.all([loadTemplates(), loadStudies()]);
   await load();
-  if (route.query.create === '1') {
+  if (route.query.create === '1' && can('subject:write')) {
     openCreate();
   }
-  if (typeof route.query.edit === 'string') {
+  if (typeof route.query.edit === 'string' && can('subject:write')) {
     try {
       const detail = await getSubject(route.query.edit);
       openEdit(detail);
@@ -289,7 +291,9 @@ onMounted(async () => {
       <p class="page-desc">
         共 {{ total }} 名受试者。创建受试者后按访视阶段录入表单数据。
       </p>
-      <el-button type="primary" @click="openCreate">新建受试者</el-button>
+      <el-button v-if="can('subject:write')" type="primary" @click="openCreate">
+        新建受试者
+      </el-button>
     </div>
 
     <div class="panel filters">
@@ -402,17 +406,34 @@ onMounted(async () => {
             <el-button text type="primary" size="small" @click="openDetail(row)">
               查看
             </el-button>
-            <el-button text type="primary" size="small" @click="openEdit(row)">
+            <el-button
+              v-if="can('subject:write')"
+              text
+              type="primary"
+              size="small"
+              @click="openEdit(row)"
+            >
               编辑
             </el-button>
-            <el-button text type="danger" size="small" @click="remove(row)">
+            <el-button
+              v-if="can('subject:delete')"
+              text
+              type="danger"
+              size="small"
+              @click="remove(row)"
+            >
               删除
             </el-button>
           </template>
         </el-table-column>
         <template #empty>
           <el-empty description="没有符合条件的受试者" :image-size="80">
-            <el-button type="primary" size="small" @click="openCreate">
+            <el-button
+              v-if="can('subject:write')"
+              type="primary"
+              size="small"
+              @click="openCreate"
+            >
               新建受试者
             </el-button>
           </el-empty>

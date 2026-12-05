@@ -10,6 +10,7 @@ import SubjectDetailView from '@/views/SubjectDetailView.vue';
 import SubjectsView from '@/views/SubjectsView.vue';
 import StudiesView from '@/views/StudiesView.vue';
 import TemplatesView from '@/views/TemplatesView.vue';
+import { useAuthStore } from '@/stores/auth';
 
 const router = createRouter({
   history: createWebHistory(),
@@ -81,13 +82,26 @@ const router = createRouter({
   ],
 });
 
-router.beforeEach((to) => {
+router.beforeEach(async (to) => {
   const hasToken = Boolean(localStorage.getItem(TOKEN_KEY));
   if (!to.meta.public && !hasToken) {
     return { path: '/login', query: { redirect: to.fullPath } };
   }
   if (to.path === '/login' && hasToken) {
     return { path: '/' };
+  }
+
+  // 进入受保护页面前先加载当前用户，确保页面挂载时角色权限已就绪。
+  if (hasToken && !to.meta.public) {
+    const auth = useAuthStore();
+    if (!auth.user) {
+      try {
+        await auth.loadProfile();
+      } catch {
+        auth.logout();
+        return { path: '/login', query: { redirect: to.fullPath } };
+      }
+    }
   }
   return true;
 });

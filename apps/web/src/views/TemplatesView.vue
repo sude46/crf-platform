@@ -9,8 +9,10 @@ import {
   listTemplates,
   type TemplateSummary,
 } from '@/api/templates';
+import { usePermission } from '@/composables/usePermission';
 
 const router = useRouter();
+const { can } = usePermission();
 const templates = ref<TemplateSummary[]>([]);
 const loading = ref(false);
 const dialogVisible = ref(false);
@@ -108,6 +110,9 @@ async function submitCreate(): Promise<void> {
 }
 
 function openDesigner(template: TemplateSummary): void {
+  if (!can('template:write')) {
+    return;
+  }
   void router.push(`/designer/${template.id}`);
 }
 
@@ -120,7 +125,9 @@ onMounted(load);
       <p class="page-desc">
         共 {{ templates.length }} 个模板。配置分组与字段后发布版本，发布后即可用于受试者录入。
       </p>
-      <el-button type="primary" @click="openCreate">新建模板</el-button>
+      <el-button v-if="can('template:write')" type="primary" @click="openCreate">
+        新建模板
+      </el-button>
     </div>
 
     <div class="panel">
@@ -158,7 +165,12 @@ onMounted(load);
             <span class="muted">{{ formatDate(row.updatedAt) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="100" fixed="right">
+        <el-table-column
+          v-if="can('template:write')"
+          label="操作"
+          width="100"
+          fixed="right"
+        >
           <template #default="{ row }">
             <el-button
               text
@@ -172,7 +184,12 @@ onMounted(load);
         </el-table-column>
         <template #empty>
           <el-empty description="还没有表单模板" :image-size="80">
-            <el-button type="primary" size="small" @click="openCreate">
+            <el-button
+              v-if="can('template:write')"
+              type="primary"
+              size="small"
+              @click="openCreate"
+            >
               新建模板
             </el-button>
           </el-empty>

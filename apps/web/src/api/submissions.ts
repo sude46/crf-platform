@@ -18,6 +18,9 @@ export interface SubmissionDetail {
   data: Record<string, unknown>;
   updatedAt: string | null;
   submittedAt: string | null;
+  lastReopenReason: string;
+  lastReopenByName: string;
+  lastReopenedAt: string | null;
 }
 
 export interface PaginatedSubmissions {
@@ -96,9 +99,13 @@ export async function submitSubmission(id: string): Promise<SubmissionDetail> {
   return data;
 }
 
-export async function reopenSubmission(id: string): Promise<SubmissionDetail> {
+export async function reopenSubmission(
+  id: string,
+  reason: string,
+): Promise<SubmissionDetail> {
   const { data } = await http.post<SubmissionDetail>(
     `/submissions/${id}/reopen`,
+    { reason },
   );
   return data;
 }

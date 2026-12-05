@@ -20,8 +20,10 @@ import { getErrorMessage } from '@/api/http';
 import { listSubjects, type SubjectSummary } from '@/api/subjects';
 import { listSubmissions, type SubmissionDetail } from '@/api/submissions';
 import { listTemplates, type TemplateSummary } from '@/api/templates';
+import { usePermission } from '@/composables/usePermission';
 
 const router = useRouter();
+const { can } = usePermission();
 
 const loading = ref(false);
 const subjectTotal = ref(0);
@@ -138,7 +140,17 @@ function openDraft(row: SubmissionDetail): void {
 }
 
 function createSubject(): void {
+  if (!can('subject:write')) {
+    return;
+  }
   void router.push({ path: '/subjects', query: { create: '1' } });
+}
+
+function openTemplate(template: { id: string }): void {
+  if (!can('template:write')) {
+    return;
+  }
+  void router.push(`/designer/${template.id}`);
 }
 
 onMounted(load);
@@ -152,7 +164,9 @@ onMounted(load);
       </p>
       <div class="toolbar-actions">
         <el-button @click="router.push('/data')">数据管理</el-button>
-        <el-button type="primary" @click="createSubject">新建受试者</el-button>
+        <el-button v-if="can('subject:write')" type="primary" @click="createSubject">
+          新建受试者
+        </el-button>
       </div>
     </div>
 
@@ -241,7 +255,12 @@ onMounted(load);
           <template #empty>
             <div class="empty-block">
               <span>还没有受试者，先创建一名受试者开始录入。</span>
-              <el-button type="primary" size="small" @click="createSubject">
+              <el-button
+                v-if="can('subject:write')"
+                type="primary"
+                size="small"
+                @click="createSubject"
+              >
                 新建受试者
               </el-button>
             </div>
@@ -287,7 +306,7 @@ onMounted(load);
               v-for="template in publishedTemplates.slice(0, 4)"
               :key="template.id"
               class="template-row"
-              @click="router.push(`/designer/${template.id}`)"
+              @click="openTemplate(template)"
             >
               <div class="template-main">
                 <strong>{{ template.name }}</strong>
@@ -310,6 +329,7 @@ onMounted(load);
               :image-size="60"
             >
               <el-button
+                v-if="can('template:write')"
                 size="small"
                 type="primary"
                 @click="router.push('/templates')"

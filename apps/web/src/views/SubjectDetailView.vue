@@ -3,12 +3,14 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import {
+  AUDIT_ACTION_LABELS,
   DATA_QUERY_STATUS_LABELS,
   FOLLOW_UP_STATUS_LABELS,
   STAGES,
   STAGE_LABELS,
   SUBJECT_SEX_LABELS,
   SUBJECT_STATUS_LABELS,
+  type AuditLogItem,
   type FollowUpPlanItem,
   type SectionSchema,
   type StageKey,
@@ -17,6 +19,7 @@ import {
 } from '@crf/shared';
 import { ArrowLeft } from '@element-plus/icons-vue';
 import { getErrorMessage } from '@/api/http';
+import { listAuditLogs } from '@/api/audit';
 import { getSubject, type SubjectDetail } from '@/api/subjects';
 import { getTemplateVersion } from '@/api/templates';
 import {
@@ -25,14 +28,18 @@ import {
   resolveDataQuery,
   type DataQueryItem,
 } from '@/api/queries';
+import { usePermission } from '@/composables/usePermission';
 
 const route = useRoute();
 const router = useRouter();
+const { can } = usePermission();
 const subjectId = String(route.params.id ?? '');
 
 const loading = ref(false);
 const subject = ref<SubjectDetail | null>(null);
 const sections = ref<SectionSchema[]>([]);
+const auditLogs = ref<AuditLogItem[]>([]);
+const auditLoading = ref(false);
 
 const statusTypes: Record<SubjectStatus, 'info' | 'success' | 'warning' | 'danger'> = {
   screening: 'info',
@@ -252,11 +259,26 @@ async function load(): Promise<void> {
     } catch {
       sections.value = [];
     }
+    if (can('audit:read')) {
+      auditLoading.value = true;
+      try {
+        const result = await listAuditLogs({ subjectId, pageSize: 50 });
+        auditLogs.value = result.items;
+      } catch {
+        auditLogs.value = [];
+      } finally {
+        auditLoading.value = false;
+      }
+    }
   } catch (error) {
     ElMessage.error(getErrorMessage(error, '受试者加载失败'));
   } finally {
     loading.value = false;
   }
+}
+
+function stageLabel(stage: string): string {
+  return (STAGE_LABELS as Record<string, string>)[stage] ?? stage;
 }
 
 onMounted(load);
@@ -283,7 +305,7 @@ onMounted(load);
         </template>
       </div>
       <el-button
-        v-if="subject"
+        v-if="subject && can('subject:write')"
         @click="router.push({ path: '/subjects', query: { edit: subject.id } })"
       >
         编辑信息
@@ -462,7 +484,13 @@ onMounted(load);
               {{ openQueryCount }}
             </span>
           </h3>
-          <el-button size="small" type="primary" plain @click="openQueryDialog">
+          <el-button
+            v-if="can('query:write')"
+            size="small"
+            type="primary"
+            plain
+            @click="openQueryDialog"
+          >
             发起质疑
           </el-button>
         </header>
@@ -497,7 +525,7 @@ onMounted(load);
                 处理：{{ query.resolution }}（{{ query.resolvedByName || '—' }}）
               </span>
               <el-button
-                v-if="query.status === 'open'"
+                v-if="can('query:resolve') && query.status === 'open'"
                 text
                 type="primary"
                 size="small"
@@ -506,7 +534,7 @@ onMounted(load);
                 标记解决
               </el-button>
               <el-button
-                v-else
+                v-else-if="can('query:resolve')"
                 text
                 type="primary"
                 size="small"
@@ -518,6 +546,43 @@ onMounted(load);
           </li>
         </ul>
         <div v-else class="query-empty">暂无数据质疑，可在核对数据后发起。</div>
+      </section>
+
+      <section v-if="can('audit:read')" v-loading="auditLoading" class="panel">
+        <header class="panel-header">
+          <h3>操作记录</h3>
+          <span class="muted">字段级变更留痕，最近 {{ auditLogs.length }} 条</span>
+        </header>
+
+        <ul v-if="auditLogs.length > 0" class="audit-list">
+          <li v-for="log in auditLogs" :key="log.id" class="audit-item">
+            <div class="audit-head">
+              <span class="audit-action">
+                {{ AUDIT_ACTION_LABELS[log.action] }}
+              </span>
+              <span v-if="log.stage" class="audit-stage">
+                {{ stageLabel(log.stage) }}
+              </span>
+              <span class="audit-time">{{ formatDate(log.createdAt) }}</span>
+            </div>
+            <p class="audit-detail">
+              <template v-if="log.fieldLabel">
+                {{ log.fieldLabel }}：
+                <span class="audit-old">{{ log.oldValue || '空' }}</span>
+                <span class="audit-arrow">→</span>
+                <span class="audit-new">{{ log.newValue || '空' }}</span>
+              </template>
+              <template v-else>提交状态或对象整体变更</template>
+            </p>
+            <p v-if="log.reason" class="audit-reason">
+              原因：{{ log.reason }}
+            </p>
+            <p class="audit-operator">
+              {{ log.operatorName || '系统' }} 操作
+            </p>
+          </li>
+        </ul>
+        <div v-else class="audit-empty">暂无操作记录。</div>
       </section>
     </template>
 
@@ -878,5 +943,89 @@ onMounted(load);
 
 .stage-action {
   flex-shrink: 0;
+}
+
+.audit-list {
+  margin: 0;
+  padding: 6px 0;
+  list-style: none;
+}
+
+.audit-item {
+  padding: 12px 18px;
+  border-bottom: 1px solid #f0f3f7;
+}
+
+.audit-item:last-child {
+  border-bottom: 0;
+}
+
+.audit-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.audit-action {
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.audit-stage {
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  color: var(--primary);
+  font-size: 11px;
+  background: var(--primary-weak);
+}
+
+.audit-time {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.audit-detail {
+  margin: 6px 0 0;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 1.6;
+  word-break: break-all;
+}
+
+.audit-old {
+  color: #9c2f22;
+  text-decoration: line-through;
+}
+
+.audit-arrow {
+  margin: 0 4px;
+  color: var(--text-muted);
+}
+
+.audit-new {
+  color: #177a4f;
+}
+
+.audit-reason {
+  margin: 4px 0 0;
+  color: var(--warning);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.audit-operator {
+  margin: 4px 0 0;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.audit-empty {
+  padding: 22px 18px;
+  color: var(--text-muted);
+  font-size: 13px;
+  text-align: center;
 }
 </style>

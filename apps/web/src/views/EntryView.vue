@@ -13,6 +13,7 @@ import {
 import { ArrowLeft } from '@element-plus/icons-vue';
 import { getErrorMessage } from '@/api/http';
 import DynamicForm from '@/components/DynamicForm.vue';
+import { usePermission } from '@/composables/usePermission';
 import {
   fetchEntry,
   reopenSubmission,
@@ -23,6 +24,7 @@ import {
 
 const route = useRoute();
 const router = useRouter();
+const { can } = usePermission();
 
 const subjectId = String(route.params.id ?? '');
 const stage = String(route.params.stage ?? '') as StageKey;
@@ -42,7 +44,8 @@ const data = ref<Record<string, unknown>>({});
 const errors = ref<FieldError[]>([]);
 const formRef = ref<{ validate: () => FieldError[] } | null>(null);
 
-const readonly = computed(() => submission.value?.status === 'submitted');
+const submitted = computed(() => submission.value?.status === 'submitted');
+const readonly = computed(() => submitted.value || !can('submission:write'));
 const configured = computed(() => sections.value.length > 0);
 
 const stageLabel = computed(() =>
@@ -164,18 +167,28 @@ async function reopen(): Promise<void> {
   if (!submission.value) {
     return;
   }
+  let reason = '';
   try {
-    await ElMessageBox.confirm('撤回后该阶段可继续修改，确认撤回？', '撤回提交', {
-      type: 'warning',
-      confirmButtonText: '撤回',
-      cancelButtonText: '取消',
-    });
+    const result = await ElMessageBox.prompt(
+      '撤回后该阶段可继续修改。撤回原因将记录在操作日志中，请如实填写。',
+      '撤回提交',
+      {
+        confirmButtonText: '确认撤回',
+        cancelButtonText: '取消',
+        inputType: 'textarea',
+        inputPlaceholder: '例如：随访数据录入有误，需更正后重新提交',
+        inputValidator: (value) =>
+          Boolean(value && value.trim().length >= 2) ||
+          '请填写至少 2 个字的撤回原因',
+      },
+    );
+    reason = result.value.trim();
   } catch {
     return;
   }
   reopening.value = true;
   try {
-    const result = await reopenSubmission(submission.value.id);
+    const result = await reopenSubmission(submission.value.id, reason);
     submission.value = result;
     ElMessage.success('已撤回，可继续修改');
   } catch (error) {
@@ -214,12 +227,23 @@ onMounted(() => {
       </div>
 
       <div v-if="configured" class="entry-actions">
-        <template v-if="readonly">
-          <el-button :loading="reopening" @click="reopen">撤回修改</el-button>
+        <template v-if="submitted">
+          <el-button
+            v-if="can('submission:reopen')"
+            :loading="reopening"
+            @click="reopen"
+          >
+            撤回修改
+          </el-button>
         </template>
-        <template v-else>
+        <template v-else-if="can('submission:write')">
           <el-button :loading="saving" @click="saveDraft">保存草稿</el-button>
-          <el-button type="primary" :loading="submitting" @click="submit">
+          <el-button
+            v-if="can('submission:submit')"
+            type="primary"
+            :loading="submitting"
+            @click="submit"
+          >
             提交
           </el-button>
         </template>
@@ -238,11 +262,27 @@ onMounted(() => {
     </div>
 
     <el-alert
-      v-if="readonly"
+      v-if="submitted"
       type="success"
       :closable="false"
       show-icon
-      title="该阶段已提交，数据为只读。如需修改请点击“撤回修改”。"
+      title="该阶段已提交，数据为只读。如需修改需填写原因后撤回。"
+    />
+
+    <el-alert
+      v-else-if="!can('submission:write')"
+      type="info"
+      :closable="false"
+      show-icon
+      title="当前角色仅可查看录入数据，无法修改。"
+    />
+
+    <el-alert
+      v-if="!submitted && submission?.lastReopenReason"
+      type="warning"
+      :closable="false"
+      show-icon
+      :title="`该阶段于 ${formatDate(submission.lastReopenedAt)} 被 ${submission.lastReopenByName || '—'} 撤回，原因：${submission.lastReopenReason}`"
     />
 
     <el-alert

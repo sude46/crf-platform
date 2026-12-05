@@ -19,6 +19,9 @@ import {
   updateStudy,
   type StudySummary,
 } from '@/api/studies';
+import { usePermission } from '@/composables/usePermission';
+
+const { can } = usePermission();
 
 const loading = ref(false);
 const studies = ref<StudySummary[]>([]);
@@ -195,7 +198,9 @@ onMounted(load);
       <p class="page-desc">
         共 {{ studies.length }} 个研究项目、{{ totalSubjects }} 名受试者。随访计划按入组日期自动推算。
       </p>
-      <el-button type="primary" @click="openCreate">新建研究项目</el-button>
+      <el-button v-if="can('study:write')" type="primary" @click="openCreate">
+        新建研究项目
+      </el-button>
     </div>
 
     <div class="panel">
@@ -238,19 +243,35 @@ onMounted(load);
             <span class="muted">{{ formatDate(row.updatedAt) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="130" fixed="right">
+        <el-table-column
+          v-if="can('study:write')"
+          label="操作"
+          width="130"
+          fixed="right"
+        >
           <template #default="{ row }">
             <el-button text type="primary" size="small" @click="openEdit(row)">
               编辑
             </el-button>
-            <el-button text type="danger" size="small" @click="remove(row)">
+            <el-button
+              v-if="can('study:delete')"
+              text
+              type="danger"
+              size="small"
+              @click="remove(row)"
+            >
               删除
             </el-button>
           </template>
         </el-table-column>
         <template #empty>
           <el-empty description="还没有研究项目" :image-size="80">
-            <el-button type="primary" size="small" @click="openCreate">
+            <el-button
+              v-if="can('study:write')"
+              type="primary"
+              size="small"
+              @click="openCreate"
+            >
               新建研究项目
             </el-button>
           </el-empty>

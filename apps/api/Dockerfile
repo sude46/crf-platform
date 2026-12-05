@@ -12,7 +12,9 @@ COPY packages/shared/package.json packages/shared/
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 
-RUN pnpm install --frozen-lockfile
+ARG NPM_REGISTRY=https://registry.npmmirror.com
+RUN pnpm config set registry $NPM_REGISTRY \
+  && pnpm install --frozen-lockfile
 
 COPY packages packages
 COPY apps/api apps/api

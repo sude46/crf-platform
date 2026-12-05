@@ -128,6 +128,7 @@ export const SUBJECT_STATUSES = [
   'enrolled',
   'completed',
   'withdrawn',
+  'screen_failed',
 ] as const;
 
 export type SubjectStatus = (typeof SUBJECT_STATUSES)[number];
@@ -137,7 +138,73 @@ export const SUBJECT_STATUS_LABELS: Record<SubjectStatus, string> = {
   enrolled: '已入组',
   completed: '已完成',
   withdrawn: '已退出',
+  screen_failed: '筛选失败',
 };
+
+export const STUDY_CRITERION_TYPES = ['inclusion', 'exclusion'] as const;
+
+export type StudyCriterionType = (typeof STUDY_CRITERION_TYPES)[number];
+
+export const STUDY_CRITERION_TYPE_LABELS: Record<StudyCriterionType, string> = {
+  inclusion: '入选标准',
+  exclusion: '排除标准',
+};
+
+/** 受试者入排标准的判定快照，标准文案变化后历史记录仍可追溯。 */
+export interface SubjectCriterionResult {
+  criterionId: string;
+  type: StudyCriterionType;
+  text: string;
+  passed: boolean;
+}
+
+export const DEVIATION_TYPES = [
+  'visit_window',
+  'missing_visit',
+  'prohibited_medication',
+  'consent',
+  'procedure',
+  'other',
+] as const;
+
+export type DeviationType = (typeof DEVIATION_TYPES)[number];
+
+export const DEVIATION_TYPE_LABELS: Record<DeviationType, string> = {
+  visit_window: '访视超窗',
+  missing_visit: '漏做访视或检查',
+  prohibited_medication: '违禁用药',
+  consent: '知情同意问题',
+  procedure: '方案流程偏离',
+  other: '其他偏离',
+};
+
+export const DEVIATION_STATUSES = ['open', 'handled'] as const;
+
+export type DeviationStatus = (typeof DEVIATION_STATUSES)[number];
+
+export const DEVIATION_STATUS_LABELS: Record<DeviationStatus, string> = {
+  open: '待处理',
+  handled: '已处理',
+};
+
+export interface DeviationItem {
+  id: string;
+  subjectId: string;
+  subjectNo: string;
+  subjectName: string;
+  studyId: string;
+  type: DeviationType;
+  occurredAt: string;
+  description: string;
+  action: string;
+  status: DeviationStatus;
+  handleNote: string;
+  handledAt: string | null;
+  handledByName: string;
+  createdByName: string;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
 
 export const SUBJECT_SEXES = ['male', 'female'] as const;
 
@@ -223,6 +290,10 @@ export type AuditAction =
   | 'query.create'
   | 'query.resolve'
   | 'query.reopen'
+  | 'deviation.create'
+  | 'deviation.update'
+  | 'deviation.resolve'
+  | 'deviation.delete'
   | 'study.create'
   | 'study.update'
   | 'study.delete'
@@ -238,6 +309,7 @@ export type AuditEntityType =
   | 'subject'
   | 'submission'
   | 'query'
+  | 'deviation'
   | 'study'
   | 'template'
   | 'user';
@@ -253,6 +325,10 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   'query.create': '发起数据质疑',
   'query.resolve': '解决数据质疑',
   'query.reopen': '重新打开质疑',
+  'deviation.create': '登记方案偏离',
+  'deviation.update': '更新方案偏离',
+  'deviation.resolve': '处理方案偏离',
+  'deviation.delete': '删除方案偏离',
   'study.create': '创建研究项目',
   'study.update': '更新研究项目',
   'study.delete': '删除研究项目',

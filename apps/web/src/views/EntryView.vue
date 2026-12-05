@@ -469,7 +469,7 @@ onMounted(() => {
       />
     </div>
 
-    <section class="panel attachment-panel">
+    <section v-if="subjectName" class="panel attachment-panel">
       <header class="panel-header">
         <h3>附件资料</h3>
         <span class="muted">图片、PDF、Word、Excel，单个不超过 10MB</span>

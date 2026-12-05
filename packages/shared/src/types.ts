@@ -206,6 +206,83 @@ export interface DeviationItem {
   updatedAt: string | null;
 }
 
+export const AE_SEVERITIES = ['mild', 'moderate', 'severe'] as const;
+
+export type AeSeverity = (typeof AE_SEVERITIES)[number];
+
+export const AE_SEVERITY_LABELS: Record<AeSeverity, string> = {
+  mild: '轻度',
+  moderate: '中度',
+  severe: '重度',
+};
+
+export const AE_RELATIONS = [
+  'unrelated',
+  'unlikely',
+  'possible',
+  'probable',
+  'definite',
+] as const;
+
+export type AeRelation = (typeof AE_RELATIONS)[number];
+
+export const AE_RELATION_LABELS: Record<AeRelation, string> = {
+  unrelated: '无关',
+  unlikely: '不太可能',
+  possible: '可能',
+  probable: '很可能',
+  definite: '肯定',
+};
+
+export const AE_OUTCOMES = [
+  'ongoing',
+  'recovered',
+  'recovered_with_sequelae',
+  'died',
+  'unknown',
+] as const;
+
+export type AeOutcome = (typeof AE_OUTCOMES)[number];
+
+export const AE_OUTCOME_LABELS: Record<AeOutcome, string> = {
+  ongoing: '持续中',
+  recovered: '已痊愈',
+  recovered_with_sequelae: '痊愈有后遗症',
+  died: '死亡',
+  unknown: '未知',
+};
+
+export const AE_REPORT_STATUSES = ['not_reported', 'reported', 'closed'] as const;
+
+export type AeReportStatus = (typeof AE_REPORT_STATUSES)[number];
+
+export const AE_REPORT_STATUS_LABELS: Record<AeReportStatus, string> = {
+  not_reported: '未上报',
+  reported: '已上报',
+  closed: '已关闭',
+};
+
+export interface AdverseEventItem {
+  id: string;
+  subjectId: string;
+  subjectNo: string;
+  subjectName: string;
+  studyId: string;
+  term: string;
+  startDate: string;
+  endDate: string;
+  severity: AeSeverity;
+  serious: boolean;
+  relation: AeRelation;
+  treatment: string;
+  outcome: AeOutcome;
+  reportStatus: AeReportStatus;
+  reportNote: string;
+  createdByName: string;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
 export const SUBJECT_SEXES = ['male', 'female'] as const;
 
 export type SubjectSex = (typeof SUBJECT_SEXES)[number];
@@ -294,6 +371,9 @@ export type AuditAction =
   | 'deviation.update'
   | 'deviation.resolve'
   | 'deviation.delete'
+  | 'ae.create'
+  | 'ae.update'
+  | 'ae.delete'
   | 'study.create'
   | 'study.update'
   | 'study.delete'
@@ -310,6 +390,7 @@ export type AuditEntityType =
   | 'submission'
   | 'query'
   | 'deviation'
+  | 'adverse_event'
   | 'study'
   | 'template'
   | 'user';
@@ -329,6 +410,9 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   'deviation.update': '更新方案偏离',
   'deviation.resolve': '处理方案偏离',
   'deviation.delete': '删除方案偏离',
+  'ae.create': '登记不良事件',
+  'ae.update': '更新不良事件',
+  'ae.delete': '删除不良事件',
   'study.create': '创建研究项目',
   'study.update': '更新研究项目',
   'study.delete': '删除研究项目',

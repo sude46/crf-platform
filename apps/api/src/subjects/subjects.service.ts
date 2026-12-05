@@ -738,16 +738,23 @@ export class SubjectsService {
       submittedAt?: Date | null;
     }>;
 
-    const rows: DynamicTableRow[] = [];
+    const latestBySubject = new Map<
+      string,
+      (typeof submissions)[number]
+    >();
     for (const submission of submissions) {
-      const subject = subjectMap.get(submission.subjectId);
-      if (!subject) {
-        continue;
+      if (!latestBySubject.has(submission.subjectId)) {
+        latestBySubject.set(submission.subjectId, submission);
       }
+    }
+
+    const rows: DynamicTableRow[] = subjectDocs.map((subject) => {
+      const subjectId = String(subject._id);
+      const submission = latestBySubject.get(subjectId);
       const values: Record<string, string> = {};
       for (const column of columns) {
         const [sectionKey, fieldKey] = column.key.split('.');
-        const sectionData = submission.data?.[sectionKey];
+        const sectionData = submission?.data?.[sectionKey];
         const raw =
           sectionData &&
           typeof sectionData === 'object' &&
@@ -756,16 +763,16 @@ export class SubjectsService {
             : undefined;
         values[column.key] = this.formatDynamicValue(raw);
       }
-      rows.push({
-        subjectId: submission.subjectId,
+      return {
+        subjectId,
         subjectNo: subject.subjectNo ?? '',
         subjectName: subject.name ?? '',
         status: subject.status ?? 'screening',
-        updatedAt: toIso(submission.updatedAt),
-        submittedAt: toIso(submission.submittedAt ?? null),
+        updatedAt: toIso(submission?.updatedAt ?? null),
+        submittedAt: toIso(submission?.submittedAt ?? null),
         values,
-      });
-    }
+      };
+    });
 
     return {
       templateId: query.templateId,

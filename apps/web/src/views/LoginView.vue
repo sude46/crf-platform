@@ -21,10 +21,7 @@ const rules: FormRules = {
     { required: true, message: '请输入邮箱', trigger: 'blur' },
     { type: 'email', message: '请输入有效邮箱', trigger: 'blur' },
   ],
-  password: [
-    { required: true, message: '请输入密码', trigger: 'blur' },
-    { min: 6, message: '密码至少 6 位', trigger: 'blur' },
-  ],
+  password: [{ required: true, message: '请输入密码', trigger: 'blur' }],
 };
 
 async function submit(): Promise<void> {
@@ -38,8 +35,12 @@ async function submit(): Promise<void> {
 
   loading.value = true;
   try {
-    await auth.login(form.email, form.password);
+    const user = await auth.login(form.email, form.password);
     ElMessage.success('登录成功');
+    if (user.mustChangePassword) {
+      await router.replace('/change-password');
+      return;
+    }
     const redirect =
       typeof route.query.redirect === 'string' ? route.query.redirect : '/';
     await router.replace(redirect);

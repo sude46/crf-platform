@@ -56,16 +56,20 @@ onMounted(async () => {
     await auth.loadProfile();
   } catch (error) {
     ElMessage.error(getErrorMessage(error, '登录状态已失效'));
-    auth.logout();
+    await auth.logout();
     await router.replace('/login');
   }
 });
 
 async function onCommand(command: string): Promise<void> {
+  if (command === 'change-password') {
+    await router.push('/change-password');
+    return;
+  }
   if (command !== 'logout') {
     return;
   }
-  auth.logout();
+  await auth.logout();
   ElMessage.success('已退出登录');
   await router.replace('/login');
 }
@@ -119,6 +123,9 @@ async function onCommand(command: string): Promise<void> {
             <el-dropdown-menu>
               <el-dropdown-item disabled>
                 {{ auth.user?.email ?? '' }}
+              </el-dropdown-item>
+              <el-dropdown-item command="change-password">
+                修改密码
               </el-dropdown-item>
               <el-dropdown-item command="logout" divided>退出登录</el-dropdown-item>
             </el-dropdown-menu>

@@ -18,3 +18,14 @@ export async function fetchProfile(): Promise<AuthUser> {
   const { data } = await http.get<AuthUser>('/auth/profile');
   return data;
 }
+
+export async function logout(): Promise<void> {
+  await http.post('/auth/logout');
+}
+
+export async function changePassword(
+  currentPassword: string,
+  newPassword: string,
+): Promise<void> {
+  await http.post('/auth/change-password', { currentPassword, newPassword });
+}

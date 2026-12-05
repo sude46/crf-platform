@@ -6,6 +6,8 @@ import {
   type FormRules,
 } from 'element-plus';
 import {
+  PASSWORD_PATTERN,
+  PASSWORD_RULE_MESSAGE,
   USER_ROLES,
   USER_ROLE_LABELS,
   type UserAccount,
@@ -50,8 +52,8 @@ const rules: FormRules = {
           callback(new Error('请设置初始密码'));
           return;
         }
-        if (value && value.length < 6) {
-          callback(new Error('密码至少 6 位'));
+        if (value && !PASSWORD_PATTERN.test(value)) {
+          callback(new Error(PASSWORD_RULE_MESSAGE));
           return;
         }
         callback();
@@ -264,7 +266,7 @@ onMounted(load);
             v-model="form.password"
             type="password"
             show-password
-            placeholder="至少 6 位"
+            placeholder="至少 10 位，含大小写和数字"
             maxlength="64"
           />
         </el-form-item>

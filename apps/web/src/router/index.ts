@@ -1,6 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router';
-import { TOKEN_KEY } from '@/api/http';
 import AppLayout from '@/components/AppLayout.vue';
+import ChangePasswordView from '@/views/ChangePasswordView.vue';
 import DataView from '@/views/DataView.vue';
 import DesignerView from '@/views/DesignerView.vue';
 import EntryView from '@/views/EntryView.vue';
@@ -77,6 +77,12 @@ const router = createRouter({
       ],
     },
     {
+      path: '/change-password',
+      name: 'change-password',
+      component: ChangePasswordView,
+      meta: { title: '修改密码' },
+    },
+    {
       path: '/designer/:id',
       name: 'designer',
       component: DesignerView,
@@ -90,25 +96,24 @@ const router = createRouter({
 });
 
 router.beforeEach(async (to) => {
-  const hasToken = Boolean(localStorage.getItem(TOKEN_KEY));
-  if (!to.meta.public && !hasToken) {
-    return { path: '/login', query: { redirect: to.fullPath } };
-  }
-  if (to.path === '/login' && hasToken) {
-    return { path: '/' };
+  const auth = useAuthStore();
+
+  if (to.meta.public) {
+    if (to.path === '/login' && (await auth.ensureAuthenticated())) {
+      return { path: '/' };
+    }
+    return true;
   }
 
-  // 进入受保护页面前先加载当前用户，确保页面挂载时角色权限已就绪。
-  if (hasToken && !to.meta.public) {
-    const auth = useAuthStore();
-    if (!auth.user) {
-      try {
-        await auth.loadProfile();
-      } catch {
-        auth.logout();
-        return { path: '/login', query: { redirect: to.fullPath } };
-      }
-    }
+  if (!(await auth.ensureAuthenticated())) {
+    return { path: '/login', query: { redirect: to.fullPath } };
+  }
+
+  if (auth.user?.mustChangePassword && to.path !== '/change-password') {
+    return { path: '/change-password' };
+  }
+  if (!auth.user?.mustChangePassword && to.path === '/change-password') {
+    return { path: '/' };
   }
   return true;
 });

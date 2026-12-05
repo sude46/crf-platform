@@ -1,0 +1,157 @@
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+import { Submission } from '../submissions/submission.schema';
+import { Subject } from '../subjects/subject.schema';
+import {
+  CreateDataQueryDto,
+  ListDataQueryQuery,
+  ResolveDataQueryDto,
+} from './dto/data-query.dto';
+import { DataQuery, DataQueryDocument } from './data-query.schema';
+import type { DataQueryStatus, StageKey } from '@crf/shared';
+
+export interface DataQueryItem {
+  id: string;
+  subjectId: string;
+  submissionId: string;
+  stage: StageKey;
+  fieldKey: string;
+  fieldLabel: string;
+  message: string;
+  status: DataQueryStatus;
+  resolution: string;
+  createdBy: string;
+  createdByName: string;
+  createdAt: string | null;
+  resolvedBy: string;
+  resolvedByName: string;
+  resolvedAt: string | null;
+}
+
+function toIso(value: Date | null | undefined): string | null {
+  if (!value) {
+    return null;
+  }
+  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
+}
+
+@Injectable()
+export class DataQueriesService {
+  constructor(
+    @InjectModel(DataQuery.name)
+    private readonly queryModel: Model<DataQuery>,
+    @InjectModel(Subject.name)
+    private readonly subjectModel: Model<Subject>,
+    @InjectModel(Submission.name)
+    private readonly submissionModel: Model<Submission>,
+  ) {}
+
+  private toItem(document: DataQueryDocument): DataQueryItem {
+    const timestamps = document as unknown as { createdAt?: Date };
+    return {
+      id: document._id.toString(),
+      subjectId: document.subjectId,
+      submissionId: document.submissionId,
+      stage: document.stage,
+      fieldKey: document.fieldKey,
+      fieldLabel: document.fieldLabel,
+      message: document.message,
+      status: document.status,
+      resolution: document.resolution,
+      createdBy: document.createdBy,
+      createdByName: document.createdByName,
+      createdAt: toIso(timestamps.createdAt),
+      resolvedBy: document.resolvedBy,
+      resolvedByName: document.resolvedByName,
+      resolvedAt: toIso(document.resolvedAt),
+    };
+  }
+
+  async findDocument(id: string): Promise<DataQueryDocument> {
+    const document = await this.queryModel.findById(id).exec();
+    if (!document) {
+      throw new NotFoundException('数据质疑不存在');
+    }
+    return document;
+  }
+
+  async list(query: ListDataQueryQuery): Promise<DataQueryItem[]> {
+    const filter: Record<string, unknown> = {};
+    if (query.subjectId) {
+      filter.subjectId = query.subjectId;
+    }
+    if (query.stage) {
+      filter.stage = query.stage;
+    }
+    if (query.status) {
+      filter.status = query.status;
+    }
+    const documents = await this.queryModel
+      .find(filter)
+      .sort({ status: 1, createdAt: -1 })
+      .exec();
+    return documents.map((document) => this.toItem(document));
+  }
+
+  async create(dto: CreateDataQueryDto, user: { id: string; name: string }): Promise<DataQueryItem> {
+    const subject = await this.subjectModel.findById(dto.subjectId).exec();
+    if (!subject) {
+      throw new NotFoundException('受试者不存在');
+    }
+    const submission = await this.submissionModel
+      .findOne({ subjectId: dto.subjectId, stage: dto.stage })
+      .select('_id')
+      .exec();
+
+    const created = await this.queryModel.create({
+      subjectId: dto.subjectId,
+      submissionId: submission ? submission._id.toString() : '',
+      stage: dto.stage,
+      fieldKey: dto.fieldKey?.trim() ?? '',
+      fieldLabel: dto.fieldLabel?.trim() ?? '',
+      message: dto.message.trim(),
+      status: 'open',
+      resolution: '',
+      createdBy: user.id,
+      createdByName: user.name,
+      resolvedAt: null,
+      resolvedBy: '',
+      resolvedByName: '',
+    });
+    return this.toItem(created);
+  }
+
+  async resolve(
+    id: string,
+    dto: ResolveDataQueryDto,
+    user: { id: string; name: string },
+  ): Promise<DataQueryItem> {
+    const document = await this.findDocument(id);
+    if (document.status === 'resolved') {
+      throw new BadRequestException('该质疑已处理');
+    }
+    document.status = 'resolved';
+    document.resolution = dto.resolution.trim();
+    document.resolvedAt = new Date();
+    document.resolvedBy = user.id;
+    document.resolvedByName = user.name;
+    await document.save();
+    return this.toItem(document);
+  }
+
+  async reopen(id: string): Promise<DataQueryItem> {
+    const document = await this.findDocument(id);
+    document.status = 'open';
+    document.resolution = '';
+    document.resolvedAt = null;
+    document.resolvedBy = '';
+    document.resolvedByName = '';
+    await document.save();
+    return this.toItem(document);
+  }
+}

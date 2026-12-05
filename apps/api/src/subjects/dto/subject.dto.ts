@@ -53,6 +53,23 @@ export class CreateSubjectDto {
   @MaxLength(500)
   note?: string;
 
+  @ApiPropertyOptional({ description: '关联研究项目 ID' })
+  @IsOptional()
+  @IsString()
+  studyId?: string;
+
+  @ApiPropertyOptional({ example: '2026-01-05' })
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: '筛选日期格式应为 YYYY-MM-DD' })
+  screeningDate?: string;
+
+  @ApiPropertyOptional({ example: '2026-01-12' })
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: '入组日期格式应为 YYYY-MM-DD' })
+  enrollmentDate?: string;
+
   @ApiProperty({ description: '使用的表单模板 ID' })
   @IsString()
   @MinLength(1, { message: '请选择表单模板' })
@@ -94,6 +111,29 @@ export class UpdateSubjectDto {
   @IsString()
   @MaxLength(500)
   note?: string;
+
+  @ApiPropertyOptional({ description: '关联研究项目 ID，传空字符串表示解除关联' })
+  @IsOptional()
+  @IsString()
+  studyId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: '筛选日期格式应为 YYYY-MM-DD' })
+  screeningDate?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: '入组日期格式应为 YYYY-MM-DD' })
+  enrollmentDate?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: '退出日期格式应为 YYYY-MM-DD' })
+  withdrawalDate?: string;
 }
 
 export class ListSubjectsQuery {
@@ -112,6 +152,11 @@ export class ListSubjectsQuery {
   @IsOptional()
   @IsString()
   templateId?: string;
+
+  @ApiPropertyOptional({ description: '按研究项目筛选' })
+  @IsOptional()
+  @IsString()
+  studyId?: string;
 
   @ApiPropertyOptional({ default: 1 })
   @IsOptional()

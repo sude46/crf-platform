@@ -3,6 +3,8 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
 import { AppController } from './app.controller';
 import { AuthModule } from './auth/auth.module';
+import { DataQueriesModule } from './queries/data-queries.module';
+import { StudiesModule } from './studies/studies.module';
 import { SubmissionsModule } from './submissions/submissions.module';
 import { SubjectsModule } from './subjects/subjects.module';
 import { TemplatesModule } from './templates/templates.module';
@@ -27,6 +29,8 @@ import { UsersModule } from './users/users.module';
     AuthModule,
     TemplatesModule,
     SubjectsModule,
+    StudiesModule,
+    DataQueriesModule,
     SubmissionsModule,
   ],
   controllers: [AppController],

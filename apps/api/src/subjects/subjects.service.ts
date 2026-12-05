@@ -1,5 +1,10 @@
 import {
+  FOLLOWUP_STAGES,
   STAGES,
+  type FollowUpPlanItem,
+  type FollowUpStage,
+  type FollowUpStatus,
+  type QualityFlag,
   type StageKey,
   type SubjectSex,
   type SubjectStatus,
@@ -12,6 +17,11 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
+import {
+  DataQueriesService,
+  type DataQueryItem,
+} from '../queries/data-queries.service';
+import { StudiesService } from '../studies/studies.service';
 import { TemplatesService } from '../templates/templates.service';
 import { Submission } from '../submissions/submission.schema';
 import {
@@ -30,6 +40,11 @@ export interface SubjectSummary {
   phone: string;
   status: SubjectStatus;
   note: string;
+  studyId: string;
+  studyName: string;
+  screeningDate: string;
+  enrollmentDate: string;
+  withdrawalDate: string;
   templateId: string;
   templateName: string;
   templateVersion: number;
@@ -47,6 +62,10 @@ export interface SubjectStageProgress {
 
 export interface SubjectDetail extends SubjectSummary {
   stages: SubjectStageProgress[];
+  followUpPlan: FollowUpPlanItem[];
+  qualityFlags: QualityFlag[];
+  queries: DataQueryItem[];
+  openQueryCount: number;
 }
 
 export interface PaginatedSubjects {
@@ -56,11 +75,35 @@ export interface PaginatedSubjects {
   pageSize: number;
 }
 
+const DEFAULT_FOLLOW_UP_DAYS = [30, 90, 180];
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 function toIso(value: Date | null | undefined): string | null {
   if (!value) {
     return null;
   }
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
+}
+
+function parseDateOnly(value: string): Date | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return null;
+  }
+  const date = new Date(`${value}T00:00:00`);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function formatDateOnly(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function startOfToday(): Date {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return today;
 }
 
 @Injectable()
@@ -71,6 +114,8 @@ export class SubjectsService {
     @InjectModel(Submission.name)
     private readonly submissionModel: Model<Submission>,
     private readonly templatesService: TemplatesService,
+    private readonly studiesService: StudiesService,
+    private readonly dataQueriesService: DataQueriesService,
   ) {}
 
   private toSummary(document: SubjectDocument): SubjectSummary {
@@ -87,6 +132,11 @@ export class SubjectsService {
       phone: document.phone,
       status: document.status,
       note: document.note,
+      studyId: document.studyId ?? '',
+      studyName: document.studyName ?? '',
+      screeningDate: document.screeningDate ?? '',
+      enrollmentDate: document.enrollmentDate ?? '',
+      withdrawalDate: document.withdrawalDate ?? '',
       templateId: document.templateId,
       templateName: document.templateName,
       templateVersion: document.templateVersion,
@@ -120,6 +170,14 @@ export class SubjectsService {
     return `${prefix}${String(next).padStart(4, '0')}`;
   }
 
+  private assertDateOrder(screeningDate: string, enrollmentDate: string): void {
+    const screening = parseDateOnly(screeningDate);
+    const enrollment = parseDateOnly(enrollmentDate);
+    if (screening && enrollment && enrollment.getTime() < screening.getTime()) {
+      throw new BadRequestException('入组日期不能早于筛选日期');
+    }
+  }
+
   async create(dto: CreateSubjectDto, userId: string): Promise<SubjectDetail> {
     const template = await this.templatesService.findOne(dto.templateId).catch(() => null);
     if (!template) {
@@ -129,6 +187,21 @@ export class SubjectsService {
       throw new BadRequestException('该模板尚未发布，请先发布模板版本');
     }
 
+    let study: { id: string; name: string } | null = null;
+    if (dto.studyId) {
+      const document = await this.studiesService
+        .findDocument(dto.studyId)
+        .catch(() => null);
+      if (!document) {
+        throw new BadRequestException('研究项目不存在');
+      }
+      study = { id: document._id.toString(), name: document.name };
+    }
+
+    const screeningDate = dto.screeningDate ?? '';
+    const enrollmentDate = dto.enrollmentDate ?? '';
+    this.assertDateOrder(screeningDate, enrollmentDate);
+
     const created = await this.subjectModel.create({
       subjectNo: await this.generateSubjectNo(),
       name: dto.name.trim(),
@@ -137,6 +210,11 @@ export class SubjectsService {
       phone: dto.phone?.trim() ?? '',
       status: dto.status ?? 'screening',
       note: dto.note?.trim() ?? '',
+      studyId: study?.id ?? '',
+      studyName: study?.name ?? '',
+      screeningDate,
+      enrollmentDate,
+      withdrawalDate: '',
       templateId: template.id,
       templateName: template.name,
       templateVersion: template.currentVersion,
@@ -157,6 +235,9 @@ export class SubjectsService {
     }
     if (query.templateId) {
       filter.templateId = query.templateId;
+    }
+    if (query.studyId) {
+      filter.studyId = query.studyId;
     }
     if (query.keyword?.trim()) {
       const keyword = query.keyword.trim();
@@ -207,10 +288,128 @@ export class SubjectsService {
     });
   }
 
+  private buildFollowUpPlan(
+    document: SubjectDocument,
+    progress: SubjectStageProgress[],
+    followUpDays: number[],
+  ): FollowUpPlanItem[] {
+    const enrollment = parseDateOnly(document.enrollmentDate ?? '');
+    const today = startOfToday();
+
+    return FOLLOWUP_STAGES.map((stage: FollowUpStage, index: number) => {
+      const offsetDays = followUpDays[index] ?? DEFAULT_FOLLOW_UP_DAYS[index];
+      const progressItem = progress.find((item) => item.stage === stage);
+      const actualSubmittedAt = progressItem?.submittedAt ?? null;
+      const planned = enrollment
+        ? new Date(enrollment.getTime() + offsetDays * DAY_MS)
+        : null;
+
+      let status: FollowUpStatus = 'pending';
+      if (actualSubmittedAt) {
+        status = 'submitted';
+      } else if (planned) {
+        const diffDays = Math.floor((planned.getTime() - today.getTime()) / DAY_MS);
+        if (diffDays < 0) {
+          status = 'overdue';
+        } else if (diffDays <= 7) {
+          status = 'due';
+        }
+      }
+
+      return {
+        stage,
+        offsetDays,
+        plannedDate: planned ? formatDateOnly(planned) : null,
+        actualSubmittedAt,
+        status,
+      };
+    });
+  }
+
+  private buildQualityFlags(
+    document: SubjectDocument,
+    followUpPlan: FollowUpPlanItem[],
+    queries: DataQueryItem[],
+  ): QualityFlag[] {
+    const flags: QualityFlag[] = [];
+    const today = startOfToday();
+    const screening = parseDateOnly(document.screeningDate ?? '');
+    const enrollment = parseDateOnly(document.enrollmentDate ?? '');
+
+    if (document.status === 'screening' && screening) {
+      const days = Math.floor((today.getTime() - screening.getTime()) / DAY_MS);
+      if (days > 30) {
+        flags.push({
+          code: 'screening_overdue',
+          level: 'warning',
+          message: `筛选期已持续 ${days} 天，请确认是否入组或退出。`,
+        });
+      }
+    }
+
+    if (document.status === 'enrolled' && !enrollment) {
+      flags.push({
+        code: 'enrollment_date_missing',
+        level: 'warning',
+        message: '受试者已入组，但尚未填写入组日期。',
+      });
+    }
+
+    if (screening && enrollment && enrollment.getTime() < screening.getTime()) {
+      flags.push({
+        code: 'enrollment_before_screening',
+        level: 'danger',
+        message: '入组日期早于筛选日期，请核对日期。',
+      });
+    }
+
+    const overdueCount = followUpPlan.filter(
+      (item) => item.status === 'overdue',
+    ).length;
+    if (overdueCount > 0) {
+      flags.push({
+        code: 'followup_overdue',
+        level: 'warning',
+        message: `有 ${overdueCount} 个随访计划已逾期未提交。`,
+      });
+    }
+
+    const openCount = queries.filter((item) => item.status === 'open').length;
+    if (openCount > 0) {
+      flags.push({
+        code: 'open_queries',
+        level: 'warning',
+        message: `有 ${openCount} 条数据质疑待处理。`,
+      });
+    }
+
+    return flags;
+  }
+
   private async toDetail(document: SubjectDocument): Promise<SubjectDetail> {
+    const subjectId = document._id.toString();
+    const [stages, queries, study] = await Promise.all([
+      this.buildProgress(subjectId),
+      this.dataQueriesService.list({ subjectId }),
+      document.studyId
+        ? this.studiesService.findDocument(document.studyId).catch(() => null)
+        : Promise.resolve(null),
+    ]);
+
+    const followUpDays =
+      study?.followUpDays && study.followUpDays.length > 0
+        ? study.followUpDays
+        : DEFAULT_FOLLOW_UP_DAYS;
+    const followUpPlan = this.buildFollowUpPlan(document, stages, followUpDays);
+    const qualityFlags = this.buildQualityFlags(document, followUpPlan, queries);
+
     return {
       ...this.toSummary(document),
-      stages: await this.buildProgress(document._id.toString()),
+      stages,
+      followUpPlan,
+      qualityFlags,
+      queries,
+      openQueryCount: queries.filter((item) => item.status === 'open').length,
     };
   }
 
@@ -242,6 +441,34 @@ export class SubjectsService {
     if (dto.note !== undefined) {
       subject.note = dto.note.trim();
     }
+    if (dto.studyId !== undefined) {
+      if (!dto.studyId) {
+        subject.studyId = '';
+        subject.studyName = '';
+      } else {
+        const study = await this.studiesService
+          .findDocument(dto.studyId)
+          .catch(() => null);
+        if (!study) {
+          throw new BadRequestException('研究项目不存在');
+        }
+        subject.studyId = study._id.toString();
+        subject.studyName = study.name;
+      }
+    }
+    if (dto.screeningDate !== undefined) {
+      subject.screeningDate = dto.screeningDate;
+    }
+    if (dto.enrollmentDate !== undefined) {
+      subject.enrollmentDate = dto.enrollmentDate;
+    }
+    if (dto.withdrawalDate !== undefined) {
+      subject.withdrawalDate = dto.withdrawalDate;
+    }
+    this.assertDateOrder(
+      subject.screeningDate ?? '',
+      subject.enrollmentDate ?? '',
+    );
     subject.updatedBy = userId;
     await subject.save();
     return this.toDetail(subject);

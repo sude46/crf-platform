@@ -40,6 +40,21 @@ export class Subject {
   @Prop({ default: '' })
   note: string;
 
+  @Prop({ default: '', index: true })
+  studyId: string;
+
+  @Prop({ default: '' })
+  studyName: string;
+
+  @Prop({ default: '' })
+  screeningDate: string;
+
+  @Prop({ default: '' })
+  enrollmentDate: string;
+
+  @Prop({ default: '' })
+  withdrawalDate: string;
+
   @Prop({ required: true, index: true })
   templateId: string;
 

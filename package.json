@@ -17,6 +17,7 @@
     "docker:logs": "docker compose logs -f",
     "docker:backup": "docker compose run --rm backup",
     "audit:security": "pnpm audit --audit-level high",
-    "test": "pnpm --filter @crf/shared test"
+    "test": "pnpm --filter @crf/shared test",
+    "test:smoke": "node scripts/smoke.mjs"
   }
 }

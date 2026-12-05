@@ -585,29 +585,31 @@ onMounted(async () => {
             <span class="muted">{{ formatDate(row.updatedAt) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="170" fixed="right">
+        <el-table-column label="操作" width="190" fixed="right">
           <template #default="{ row }">
-            <el-button text type="primary" size="small" @click="openDetail(row)">
-              查看
-            </el-button>
-            <el-button
-              v-if="can('subject:write')"
-              text
-              type="primary"
-              size="small"
-              @click="openEdit(row)"
-            >
-              编辑
-            </el-button>
-            <el-button
-              v-if="can('subject:delete')"
-              text
-              type="danger"
-              size="small"
-              @click="remove(row)"
-            >
-              删除
-            </el-button>
+            <div class="row-actions">
+              <el-button text type="primary" size="small" @click="openDetail(row)">
+                查看
+              </el-button>
+              <el-button
+                v-if="can('subject:write')"
+                text
+                type="primary"
+                size="small"
+                @click="openEdit(row)"
+              >
+                编辑
+              </el-button>
+              <el-button
+                v-if="can('subject:delete')"
+                text
+                type="danger"
+                size="small"
+                @click="remove(row)"
+              >
+                删除
+              </el-button>
+            </div>
           </template>
         </el-table-column>
         <template #empty>
@@ -1010,6 +1012,18 @@ onMounted(async () => {
 .dynamic-hint {
   color: var(--text-muted);
   font-size: 12px;
+}
+
+.row-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  white-space: nowrap;
+}
+
+.row-actions :deep(.el-button) {
+  margin-left: 0;
+  padding: 0 4px;
 }
 
 .import-file {

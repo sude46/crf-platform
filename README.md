@@ -66,6 +66,14 @@ cp .env.example .env
 
 管理员邮箱默认为 `admin@crf.local`，密码为你设置的值。
 
+## 冒烟测试
+
+```bash
+SMOKE_EMAIL=admin@crf.local SMOKE_PASSWORD=你的密码 SMOKE_BASE_URL=http://localhost:8080 pnpm test:smoke
+```
+
+检查健康检查、登录、项目、已发布模板、受试者、数据管理、动态数据视图等关键接口。PowerShell 请先分别设置 `$env:SMOKE_EMAIL`、`$env:SMOKE_PASSWORD`、`$env:SMOKE_BASE_URL`，再执行 `pnpm test:smoke`。
+
 ## 语音录入、OCR 与动态列
 
 - 语音录入：文本和多行文本字段下方提供“语音录入”，使用浏览器 Web Speech API，建议 Chrome/Edge，并在 localhost 或 HTTPS 下允许麦克风权限。

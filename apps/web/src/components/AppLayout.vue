@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import {
   ArrowDown,
+  ChatDotRound,
   DataBoard,
   Document,
   Files,
@@ -13,6 +14,7 @@ import {
 } from '@element-plus/icons-vue';
 import { USER_ROLE_LABELS } from '@crf/shared';
 import { getErrorMessage } from '@/api/http';
+import { getDataQuerySummary } from '@/api/queries';
 import { usePermission } from '@/composables/usePermission';
 import { useAuthStore } from '@/stores/auth';
 
@@ -26,8 +28,20 @@ const baseNavItems = [
   { label: '研究项目', to: '/studies', icon: FolderOpened },
   { label: '受试者', to: '/subjects', icon: User },
   { label: '数据管理', to: '/data', icon: Files },
+  { label: '数据质疑', to: '/queries', icon: ChatDotRound },
   { label: '表单模板', to: '/templates', icon: Document },
 ];
+
+const openQueryCount = ref(0);
+
+async function loadQueryCount(): Promise<void> {
+  try {
+    const summary = await getDataQuerySummary();
+    openQueryCount.value = summary.openCount;
+  } catch {
+    openQueryCount.value = 0;
+  }
+}
 
 const navItems = computed(() =>
   can('user:read')
@@ -49,6 +63,7 @@ function isActive(to: string): boolean {
 }
 
 onMounted(async () => {
+  void loadQueryCount();
   if (auth.user) {
     return;
   }
@@ -60,6 +75,13 @@ onMounted(async () => {
     await router.replace('/login');
   }
 });
+
+watch(
+  () => route.fullPath,
+  () => {
+    void loadQueryCount();
+  },
+);
 
 async function onCommand(command: string): Promise<void> {
   if (command === 'change-password') {
@@ -97,6 +119,11 @@ async function onCommand(command: string): Promise<void> {
         >
           <el-icon class="nav-icon"><component :is="item.icon" /></el-icon>
           <span>{{ item.label }}</span>
+          <el-badge
+            v-if="item.to === '/queries' && openQueryCount > 0"
+            :value="openQueryCount"
+            class="nav-badge"
+          />
         </router-link>
       </nav>
 
@@ -251,6 +278,18 @@ async function onCommand(command: string): Promise<void> {
 
 .nav-icon {
   font-size: 16px;
+}
+
+.nav-badge {
+  margin-left: auto;
+}
+
+.nav-badge :deep(.el-badge__content) {
+  height: 16px;
+  padding: 0 5px;
+  border: 0;
+  font-size: 10px;
+  line-height: 16px;
 }
 
 .sidebar-footer {

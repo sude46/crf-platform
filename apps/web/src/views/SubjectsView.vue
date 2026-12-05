@@ -3,10 +3,12 @@ import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus';
 import {
+  STUDY_CRITERION_TYPE_LABELS,
   SUBJECT_SEXES,
   SUBJECT_SEX_LABELS,
   SUBJECT_STATUSES,
   SUBJECT_STATUS_LABELS,
+  type StudyCriterionType,
   type SubjectSex,
   type SubjectStatus,
 } from '@crf/shared';
@@ -59,6 +61,8 @@ const form = reactive({
   screeningDate: '',
   enrollmentDate: '',
   templateId: '',
+  criterionResults: {} as Record<string, boolean>,
+  screenFailureReason: '',
 });
 
 const rules: FormRules = {
@@ -74,7 +78,43 @@ const statusTypes: Record<SubjectStatus, 'info' | 'success' | 'warning' | 'dange
   enrolled: 'success',
   completed: 'warning',
   withdrawn: 'danger',
+  screen_failed: 'danger',
 };
+
+const selectedStudy = computed(() =>
+  studies.value.find((item) => item.id === form.studyId),
+);
+
+const studyCriteria = computed(() => {
+  const study = selectedStudy.value;
+  if (!study) {
+    return [] as Array<{ id: string; type: StudyCriterionType; text: string }>;
+  }
+  const build = (type: StudyCriterionType, texts: string[]) =>
+    texts.map((text, index) => ({
+      id: `${type}-${index}`,
+      type,
+      text,
+    }));
+  return [
+    ...build('inclusion', study.inclusionCriteria ?? []),
+    ...build('exclusion', study.exclusionCriteria ?? []),
+  ];
+});
+
+const criteriaFailed = computed(() =>
+  studyCriteria.value.filter((item) => !form.criterionResults[item.id]),
+);
+
+function initCriteriaMap(
+  results?: Array<{ criterionId: string; passed: boolean }>,
+): void {
+  const map: Record<string, boolean> = {};
+  for (const item of results ?? []) {
+    map[item.criterionId] = item.passed;
+  }
+  form.criterionResults = map;
+}
 
 const drawerTitle = computed(() =>
   editingId.value ? '编辑受试者' : '新建受试者',
@@ -159,6 +199,13 @@ function resetForm(): void {
   form.screeningDate = '';
   form.enrollmentDate = '';
   form.templateId = publishedTemplates.value[0]?.id ?? '';
+  form.criterionResults = {};
+  form.screenFailureReason = '';
+}
+
+function onStudyChange(): void {
+  form.criterionResults = {};
+  form.screenFailureReason = '';
 }
 
 function openCreate(): void {
@@ -179,6 +226,8 @@ function openEdit(row: SubjectSummary): void {
   form.screeningDate = row.screeningDate || '';
   form.enrollmentDate = row.enrollmentDate || '';
   form.templateId = row.templateId;
+  initCriteriaMap(row.criterionResults);
+  form.screenFailureReason = row.screenFailureReason;
   drawerVisible.value = true;
 }
 
@@ -191,34 +240,41 @@ async function submit(): Promise<void> {
     return;
   }
 
+  const criteriaResults = studyCriteria.value.map((item) => ({
+    criterionId: item.id,
+    passed: Boolean(form.criterionResults[item.id]),
+  }));
+  const hasUnmetCriteria = criteriaResults.some((item) => !item.passed);
+  const status: SubjectStatus = hasUnmetCriteria ? 'screen_failed' : form.status;
+  const screenFailureReason = form.screenFailureReason.trim();
+  if (status === 'screen_failed' && !screenFailureReason) {
+    ElMessage.warning('筛选失败时必须填写筛选失败原因');
+    return;
+  }
+
   saving.value = true;
   try {
+    const payload = {
+      name: form.name.trim(),
+      sex: form.sex,
+      birthDate: form.birthDate,
+      phone: form.phone.trim(),
+      status,
+      note: form.note.trim(),
+      studyId: form.studyId,
+      screeningDate: form.screeningDate,
+      enrollmentDate: form.enrollmentDate,
+      criteriaResults,
+      screenFailureReason,
+    };
     if (editingId.value) {
-      await updateSubject(editingId.value, {
-        name: form.name.trim(),
-        sex: form.sex,
-        birthDate: form.birthDate,
-        phone: form.phone.trim(),
-        status: form.status,
-        note: form.note.trim(),
-        studyId: form.studyId,
-        screeningDate: form.screeningDate,
-        enrollmentDate: form.enrollmentDate,
-      });
+      await updateSubject(editingId.value, payload);
       ElMessage.success('受试者信息已更新');
       drawerVisible.value = false;
       await load();
     } else {
       const created = await createSubject({
-        name: form.name.trim(),
-        sex: form.sex,
-        birthDate: form.birthDate,
-        phone: form.phone.trim(),
-        status: form.status,
-        note: form.note.trim(),
-        studyId: form.studyId,
-        screeningDate: form.screeningDate,
-        enrollmentDate: form.enrollmentDate,
+        ...payload,
         templateId: form.templateId,
       });
       ElMessage.success(`已创建受试者 ${created.subjectNo}`);
@@ -496,6 +552,7 @@ onMounted(async () => {
             class="full-width"
             placeholder="选择研究项目"
             clearable
+            @change="onStudyChange"
           >
             <el-option
               v-for="study in studies"
@@ -506,6 +563,41 @@ onMounted(async () => {
           </el-select>
           <p v-if="studies.length === 0" class="form-tip">
             暂无研究项目，可先到研究项目中创建。
+          </p>
+        </el-form-item>
+        <el-form-item v-if="studyCriteria.length > 0" label="入排标准核对">
+          <div class="criteria-list">
+            <label
+              v-for="item in studyCriteria"
+              :key="item.id"
+              class="criteria-item"
+            >
+              <el-checkbox v-model="form.criterionResults[item.id]" />
+              <span class="criteria-type">
+                {{ STUDY_CRITERION_TYPE_LABELS[item.type] }}
+              </span>
+              <span class="criteria-text">{{ item.text }}</span>
+            </label>
+          </div>
+          <p class="form-tip">
+            逐条勾选表示符合入选标准或不存在该排除情形；任一条未勾选将记为筛选失败。
+          </p>
+        </el-form-item>
+        <el-form-item
+          v-if="criteriaFailed.length > 0 || form.status === 'screen_failed'"
+          label="筛选失败原因"
+          required
+        >
+          <el-input
+            v-model="form.screenFailureReason"
+            type="textarea"
+            :rows="3"
+            maxlength="500"
+            show-word-limit
+            placeholder="说明未满足的入排标准及后续处理"
+          />
+          <p v-if="criteriaFailed.length > 0" class="form-tip">
+            未满足：{{ criteriaFailed.map((item) => item.text).join('；') }}
           </p>
         </el-form-item>
         <el-form-item label="筛选日期">
@@ -604,5 +696,34 @@ onMounted(async () => {
   color: var(--warning);
   font-size: 12px;
   line-height: 1.5;
+}
+
+.criteria-list {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+}
+
+.criteria-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.criteria-type {
+  flex-shrink: 0;
+  color: var(--primary);
+  font-size: 11px;
+}
+
+.criteria-text {
+  color: var(--text-secondary);
 }
 </style>

@@ -4,6 +4,8 @@ import http from './http';
 export interface DataQueryItem {
   id: string;
   subjectId: string;
+  subjectNo: string;
+  subjectName: string;
   submissionId: string;
   stage: StageKey;
   fieldKey: string;
@@ -29,6 +31,16 @@ export async function listDataQueries(
   params: DataQueryListParams = {},
 ): Promise<DataQueryItem[]> {
   const { data } = await http.get<DataQueryItem[]>('/queries', { params });
+  return data;
+}
+
+export interface DataQuerySummary {
+  openCount: number;
+  total: number;
+}
+
+export async function getDataQuerySummary(): Promise<DataQuerySummary> {
+  const { data } = await http.get<DataQuerySummary>('/queries/summary');
   return data;
 }
 

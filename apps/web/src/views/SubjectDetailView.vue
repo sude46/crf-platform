@@ -5,12 +5,18 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import {
   AUDIT_ACTION_LABELS,
   DATA_QUERY_STATUS_LABELS,
+  DEVIATION_STATUS_LABELS,
+  DEVIATION_TYPES,
+  DEVIATION_TYPE_LABELS,
   FOLLOW_UP_STATUS_LABELS,
   STAGES,
   STAGE_LABELS,
+  STUDY_CRITERION_TYPE_LABELS,
   SUBJECT_SEX_LABELS,
   SUBJECT_STATUS_LABELS,
   type AuditLogItem,
+  type DeviationItem,
+  type DeviationType,
   type FollowUpPlanItem,
   type SectionSchema,
   type StageKey,
@@ -28,6 +34,12 @@ import {
   resolveDataQuery,
   type DataQueryItem,
 } from '@/api/queries';
+import {
+  createDeviation,
+  deleteDeviation,
+  listDeviations,
+  resolveDeviation,
+} from '@/api/deviations';
 import { usePermission } from '@/composables/usePermission';
 
 const route = useRoute();
@@ -47,6 +59,7 @@ const statusTypes: Record<SubjectStatus, 'info' | 'success' | 'warning' | 'dange
   enrolled: 'success',
   completed: 'warning',
   withdrawn: 'danger',
+  screen_failed: 'danger',
 };
 
 const submittedCount = computed(
@@ -67,6 +80,11 @@ const followUpPlanMap = computed(() => {
 
 const openQueryCount = computed(
   () => subject.value?.queries.filter((item) => item.status === 'open').length ?? 0,
+);
+
+const passedCriterionCount = computed(
+  () =>
+    subject.value?.criterionResults.filter((item) => item.passed).length ?? 0,
 );
 
 const screeningDays = computed(() => {
@@ -98,6 +116,117 @@ const resolveDialogVisible = ref(false);
 const resolveSaving = ref(false);
 const resolvingQuery = ref<DataQueryItem | null>(null);
 const resolveForm = reactive({ resolution: '' });
+
+const deviations = ref<DeviationItem[]>([]);
+const deviationLoading = ref(false);
+const deviationDialogVisible = ref(false);
+const deviationSaving = ref(false);
+const deviationForm = reactive({
+  type: 'visit_window' as DeviationType,
+  occurredAt: '',
+  description: '',
+  action: '',
+});
+const resolveDeviationVisible = ref(false);
+const resolvingDeviation = ref<DeviationItem | null>(null);
+const deviationHandleNote = ref('');
+const deviationResolving = ref(false);
+
+const openDeviationCount = computed(
+  () => deviations.value.filter((item) => item.status === 'open').length,
+);
+
+function openDeviationDialog(): void {
+  deviationForm.type = 'visit_window';
+  deviationForm.occurredAt = '';
+  deviationForm.description = '';
+  deviationForm.action = '';
+  deviationDialogVisible.value = true;
+}
+
+async function submitDeviation(): Promise<void> {
+  if (!deviationForm.description.trim()) {
+    ElMessage.warning('请填写偏离情况说明');
+    return;
+  }
+  deviationSaving.value = true;
+  try {
+    await createDeviation({
+      subjectId,
+      type: deviationForm.type,
+      occurredAt: deviationForm.occurredAt,
+      description: deviationForm.description.trim(),
+      action: deviationForm.action.trim(),
+    });
+    ElMessage.success('方案偏离已登记');
+    deviationDialogVisible.value = false;
+    await loadDeviations();
+  } catch (error) {
+    ElMessage.error(getErrorMessage(error, '登记方案偏离失败'));
+  } finally {
+    deviationSaving.value = false;
+  }
+}
+
+function openResolveDeviation(item: DeviationItem): void {
+  resolvingDeviation.value = item;
+  deviationHandleNote.value = '';
+  resolveDeviationVisible.value = true;
+}
+
+async function submitResolveDeviation(): Promise<void> {
+  if (!resolvingDeviation.value) {
+    return;
+  }
+  if (!deviationHandleNote.value.trim()) {
+    ElMessage.warning('请填写处理说明');
+    return;
+  }
+  deviationResolving.value = true;
+  try {
+    await resolveDeviation(
+      resolvingDeviation.value.id,
+      deviationHandleNote.value.trim(),
+    );
+    ElMessage.success('方案偏离已处理');
+    resolveDeviationVisible.value = false;
+    await loadDeviations();
+  } catch (error) {
+    ElMessage.error(getErrorMessage(error, '处理方案偏离失败'));
+  } finally {
+    deviationResolving.value = false;
+  }
+}
+
+async function removeDeviation(item: DeviationItem): Promise<void> {
+  try {
+    await ElMessageBox.confirm('删除后该方案偏离记录不可恢复，确认删除？', '删除方案偏离', {
+      type: 'warning',
+      confirmButtonText: '删除',
+      cancelButtonText: '取消',
+    });
+  } catch {
+    return;
+  }
+  try {
+    await deleteDeviation(item.id);
+    ElMessage.success('方案偏离已删除');
+    await loadDeviations();
+  } catch (error) {
+    ElMessage.error(getErrorMessage(error, '删除失败'));
+  }
+}
+
+async function loadDeviations(): Promise<void> {
+  deviationLoading.value = true;
+  try {
+    deviations.value = await listDeviations(subjectId);
+  } catch {
+    deviations.value = [];
+  } finally {
+    deviationLoading.value = false;
+  }
+}
 
 function followUpPlanFor(stage: string): FollowUpPlanItem | undefined {
   return followUpPlanMap.value.get(stage);
@@ -260,6 +389,7 @@ async function load(): Promise<void> {
     } catch {
       sections.value = [];
     }
+    await loadDeviations();
     if (can('audit:read')) {
       auditLoading.value = true;
       try {
@@ -397,6 +527,44 @@ onMounted(load);
               {{ subject.note || '—' }}
             </el-descriptions-item>
           </el-descriptions>
+        </div>
+      </section>
+
+      <section
+        v-if="
+          subject.criterionResults.length > 0 || subject.screenFailureReason
+        "
+        class="panel"
+      >
+        <header class="panel-header">
+          <h3>入排标准与筛选</h3>
+          <span class="muted">
+            {{ passedCriterionCount }} / {{ subject.criterionResults.length }} 条符合
+          </span>
+        </header>
+        <div class="panel-body">
+          <ul class="criteria-result-list">
+            <li
+              v-for="item in subject.criterionResults"
+              :key="item.criterionId"
+              :class="{ 'is-failed': !item.passed }"
+            >
+              <el-tag
+                size="small"
+                :type="item.passed ? 'success' : 'danger'"
+                effect="light"
+              >
+                {{ item.passed ? '符合' : '不符合' }}
+              </el-tag>
+              <span class="criteria-result-type">
+                {{ STUDY_CRITERION_TYPE_LABELS[item.type] }}
+              </span>
+              <span class="criteria-result-text">{{ item.text }}</span>
+            </li>
+          </ul>
+          <p v-if="subject.screenFailureReason" class="criteria-failure">
+            筛选失败原因：{{ subject.screenFailureReason }}
+          </p>
         </div>
       </section>
 
@@ -567,6 +735,83 @@ onMounted(load);
         <div v-else class="query-empty">暂无数据质疑，可在核对数据后发起。</div>
       </section>
 
+      <section v-loading="deviationLoading" class="panel">
+        <header class="panel-header">
+          <h3>
+            方案偏离
+            <span v-if="openDeviationCount > 0" class="query-count">
+              {{ openDeviationCount }}
+            </span>
+          </h3>
+          <el-button
+            v-if="can('subject:write')"
+            size="small"
+            type="primary"
+            plain
+            @click="openDeviationDialog"
+          >
+            登记偏离
+          </el-button>
+        </header>
+
+        <ul v-if="deviations.length > 0" class="deviation-list">
+          <li
+            v-for="item in deviations"
+            :key="item.id"
+            class="deviation-item"
+            :class="{ 'is-handled': item.status === 'handled' }"
+          >
+            <div class="query-head">
+              <el-tag
+                size="small"
+                :type="item.status === 'open' ? 'warning' : 'success'"
+                effect="light"
+              >
+                {{ DEVIATION_STATUS_LABELS[item.status] }}
+              </el-tag>
+              <span class="query-stage">{{ DEVIATION_TYPE_LABELS[item.type] }}</span>
+              <span v-if="item.occurredAt" class="query-field">
+                发生 {{ item.occurredAt }}
+              </span>
+              <span class="query-time">{{ formatDate(item.createdAt) }}</span>
+            </div>
+            <p class="query-message">{{ item.description }}</p>
+            <p v-if="item.action" class="deviation-action">
+              处理措施：{{ item.action }}
+            </p>
+            <div class="query-foot">
+              <span class="query-meta">
+                {{ item.createdByName || '系统' }} 登记
+              </span>
+              <span v-if="item.handleNote" class="query-resolution">
+                处理：{{ item.handleNote }}（{{ item.handledByName || '—' }}）
+              </span>
+              <el-button
+                v-if="can('subject:write') && item.status === 'open'"
+                text
+                type="primary"
+                size="small"
+                @click="openResolveDeviation(item)"
+              >
+                标记处理
+              </el-button>
+              <el-button
+                v-if="can('subject:write')"
+                text
+                type="danger"
+                size="small"
+                @click="removeDeviation(item)"
+              >
+                删除
+              </el-button>
+            </div>
+          </li>
+        </ul>
+        <div v-else class="query-empty">
+          暂无方案偏离记录。访视超窗、漏做检查或用药不合规时在此登记。
+        </div>
+      </section>
+
       <section v-if="can('audit:read')" v-loading="auditLoading" class="panel">
         <header class="panel-header">
           <h3>操作记录</h3>
@@ -673,6 +918,90 @@ onMounted(load);
         <el-button @click="resolveDialogVisible = false">取消</el-button>
         <el-button type="primary" :loading="resolveSaving" @click="submitResolve">
           确认解决
+        </el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="deviationDialogVisible" title="登记方案偏离" width="480px">
+      <el-form label-position="top">
+        <el-form-item label="偏离类型" required>
+          <el-select v-model="deviationForm.type" class="full-width">
+            <el-option
+              v-for="type in DEVIATION_TYPES"
+              :key="type"
+              :label="DEVIATION_TYPE_LABELS[type]"
+              :value="type"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="发生日期">
+          <el-date-picker
+            v-model="deviationForm.occurredAt"
+            type="date"
+            value-format="YYYY-MM-DD"
+            placeholder="选择发生日期"
+            class="full-width"
+          />
+        </el-form-item>
+        <el-form-item label="偏离情况说明" required>
+          <el-input
+            v-model="deviationForm.description"
+            type="textarea"
+            :rows="3"
+            maxlength="1000"
+            show-word-limit
+            placeholder="例如：随访2 超出计划窗口 10 天"
+          />
+        </el-form-item>
+        <el-form-item label="已采取的处理措施">
+          <el-input
+            v-model="deviationForm.action"
+            type="textarea"
+            :rows="2"
+            maxlength="1000"
+            show-word-limit
+            placeholder="选填，例如：已联系受试者补做检查"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="deviationDialogVisible = false">取消</el-button>
+        <el-button
+          type="primary"
+          :loading="deviationSaving"
+          @click="submitDeviation"
+        >
+          登记偏离
+        </el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog
+      v-model="resolveDeviationVisible"
+      title="处理方案偏离"
+      width="460px"
+    >
+      <p v-if="resolvingDeviation" class="resolve-context">
+        {{ DEVIATION_TYPE_LABELS[resolvingDeviation.type] }}：{{
+          resolvingDeviation.description
+        }}
+      </p>
+      <el-input
+        v-model="deviationHandleNote"
+        type="textarea"
+        :rows="3"
+        maxlength="1000"
+        show-word-limit
+        placeholder="填写处理结论或后续改进措施"
+      />
+      <template #footer>
+        <el-button @click="resolveDeviationVisible = false">取消</el-button>
+        <el-button
+          type="primary"
+          :loading="deviationResolving"
+          @click="submitResolveDeviation"
+        >
+          确认处理
         </el-button>
       </template>
     </el-dialog>
@@ -1062,5 +1391,68 @@ onMounted(load);
   color: var(--text-muted);
   font-size: 13px;
   text-align: center;
+}
+
+.criteria-result-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.criteria-result-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.criteria-result-type {
+  flex-shrink: 0;
+  color: var(--primary);
+  font-size: 11px;
+  line-height: 20px;
+}
+
+.criteria-result-text {
+  color: var(--text-secondary);
+}
+
+.criteria-failure {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  color: #9c2f22;
+  font-size: 12.5px;
+  line-height: 1.6;
+  background: #fdf0ee;
+}
+
+.deviation-list {
+  margin: 0;
+  padding: 6px 0;
+  list-style: none;
+}
+
+.deviation-item {
+  padding: 12px 18px;
+  border-bottom: 1px solid #f0f3f7;
+}
+
+.deviation-item:last-child {
+  border-bottom: 0;
+}
+
+.deviation-item.is-handled {
+  background: var(--surface-muted);
+}
+
+.deviation-action {
+  margin: 4px 0 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.6;
 }
 </style>

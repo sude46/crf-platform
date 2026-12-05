@@ -10,6 +10,8 @@ export interface StudySummary {
   startDate: string;
   endDate: string;
   followUpDays: number[];
+  inclusionCriteria: string[];
+  exclusionCriteria: string[];
   subjectCount: number;
   createdAt: string | null;
   updatedAt: string | null;
@@ -23,6 +25,8 @@ export interface StudyPayload {
   startDate?: string;
   endDate?: string;
   followUpDays?: number[];
+  inclusionCriteria?: string[];
+  exclusionCriteria?: string[];
 }
 
 export async function listStudies(): Promise<StudySummary[]> {

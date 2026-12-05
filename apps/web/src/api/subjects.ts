@@ -1,6 +1,7 @@
 import type {
   FollowUpPlanItem,
   QualityFlag,
+  SubjectCriterionResult,
   SubjectSex,
   SubjectStatus,
 } from '@crf/shared';
@@ -16,6 +17,8 @@ export interface SubjectSummary {
   phone: string;
   status: SubjectStatus;
   note: string;
+  criterionResults: SubjectCriterionResult[];
+  screenFailureReason: string;
   studyId: string;
   studyName: string;
   screeningDate: string;
@@ -70,6 +73,8 @@ export interface SubjectPayload {
   studyId?: string;
   screeningDate?: string;
   enrollmentDate?: string;
+  criteriaResults?: Array<{ criterionId: string; passed: boolean }>;
+  screenFailureReason?: string;
   templateId: string;
 }
 

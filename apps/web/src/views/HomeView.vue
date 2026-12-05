@@ -43,6 +43,7 @@ const statusTypes: Record<SubjectStatus, 'info' | 'success' | 'warning' | 'dange
   enrolled: 'success',
   completed: 'warning',
   withdrawn: 'danger',
+  screen_failed: 'danger',
 };
 
 const templateStatusLabels: Record<TemplateStatus, string> = {

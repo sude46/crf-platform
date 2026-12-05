@@ -6,6 +6,7 @@ import DesignerView from '@/views/DesignerView.vue';
 import EntryView from '@/views/EntryView.vue';
 import HomeView from '@/views/HomeView.vue';
 import LoginView from '@/views/LoginView.vue';
+import QueriesView from '@/views/QueriesView.vue';
 import SubjectDetailView from '@/views/SubjectDetailView.vue';
 import SubjectsView from '@/views/SubjectsView.vue';
 import StudiesView from '@/views/StudiesView.vue';
@@ -61,6 +62,12 @@ const router = createRouter({
           name: 'data',
           component: DataView,
           meta: { title: '数据管理', subtitle: '查看、筛选并导出录入数据' },
+        },
+        {
+          path: 'queries',
+          name: 'queries',
+          component: QueriesView,
+          meta: { title: '数据质疑', subtitle: '跟进待处理质疑并回到受试者核实' },
         },
         {
           path: 'templates',

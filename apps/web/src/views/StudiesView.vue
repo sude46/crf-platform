@@ -39,6 +39,8 @@ const form = reactive({
   startDate: '',
   endDate: '',
   followUpDays: [30, 90, 180] as number[],
+  inclusionCriteria: '',
+  exclusionCriteria: '',
 });
 
 const rules: FormRules = {
@@ -107,6 +109,15 @@ function resetForm(): void {
   form.startDate = '';
   form.endDate = '';
   form.followUpDays = [30, 90, 180];
+  form.inclusionCriteria = '';
+  form.exclusionCriteria = '';
+}
+
+function splitCriteria(value: string): string[] {
+  return value
+    .split('\n')
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
 }
 
 function openCreate(): void {
@@ -128,6 +139,8 @@ function openEdit(study: StudySummary): void {
     study.followUpDays[1] ?? 90,
     study.followUpDays[2] ?? 180,
   ];
+  form.inclusionCriteria = (study.inclusionCriteria ?? []).join('\n');
+  form.exclusionCriteria = (study.exclusionCriteria ?? []).join('\n');
   drawerVisible.value = true;
 }
 
@@ -149,6 +162,8 @@ async function submit(): Promise<void> {
       startDate: form.startDate,
       endDate: form.endDate,
       followUpDays: form.followUpDays.map((day) => Number(day) || 0),
+      inclusionCriteria: splitCriteria(form.inclusionCriteria),
+      exclusionCriteria: splitCriteria(form.exclusionCriteria),
     };
     if (editingId.value) {
       await updateStudy(editingId.value, payload);
@@ -235,6 +250,14 @@ onMounted(load);
         <el-table-column label="随访计划" width="150">
           <template #default="{ row }">
             <span class="followup">{{ formatFollowUp(row.followUpDays) }} 天</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="入排标准" width="120">
+          <template #default="{ row }">
+            <span class="followup">
+              {{ row.inclusionCriteria?.length ?? 0 }} 入 /
+              {{ row.exclusionCriteria?.length ?? 0 }} 排
+            </span>
           </template>
         </el-table-column>
         <el-table-column prop="subjectCount" label="受试者" width="90" />
@@ -329,6 +352,24 @@ onMounted(load);
               <el-input-number v-model="form.followUpDays[2]" :min="0" :max="3650" controls-position="right" />
             </label>
           </div>
+        </el-form-item>
+        <el-form-item label="入选标准（每行一条）">
+          <el-input
+            v-model="form.inclusionCriteria"
+            type="textarea"
+            :rows="4"
+            maxlength="2000"
+            placeholder="例如：年龄 18-75 岁&#10;签署知情同意书"
+          />
+        </el-form-item>
+        <el-form-item label="排除标准（每行一条）">
+          <el-input
+            v-model="form.exclusionCriteria"
+            type="textarea"
+            :rows="4"
+            maxlength="2000"
+            placeholder="例如：既往接受过同类手术&#10;合并严重心肺疾病"
+          />
         </el-form-item>
         <el-form-item label="项目说明">
           <el-input

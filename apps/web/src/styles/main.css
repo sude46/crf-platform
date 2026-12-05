@@ -1,19 +1,31 @@
 :root {
+  /* 基础色板 */
   --app-bg: #f4f6f8;
   --surface: #ffffff;
-  --surface-muted: #fafbfc;
+  --surface-muted: #f9fbfd;
+  --surface-hover: #f5f8fc;
   --border: #e3e8ef;
   --border-strong: #cfd7e3;
   --text: #1c2430;
   --text-secondary: #55606f;
   --text-muted: #8a94a3;
   --primary: #1f5fbf;
+  --primary-hover: #1a54a8;
   --primary-weak: #eaf1fb;
   --success: #1f8a5b;
   --warning: #b7791f;
   --danger: #c0392b;
-  --radius: 6px;
 
+  /* 尺寸、阴影与焦点 */
+  --radius-sm: 4px;
+  --radius: 6px;
+  --radius-lg: 8px;
+  --shadow-sm: 0 1px 2px rgba(28, 36, 48, 0.04);
+  --shadow-md: 0 6px 18px rgba(28, 36, 48, 0.08);
+  --shadow-lg: 0 16px 40px rgba(28, 36, 48, 0.12);
+  --focus-ring: 0 0 0 3px rgba(31, 95, 191, 0.14);
+
+  /* Element Plus 主题 */
   --el-color-primary: #1f5fbf;
   --el-color-primary-light-3: #5a8bd4;
   --el-color-primary-light-5: #8fb2e3;
@@ -21,24 +33,38 @@
   --el-color-primary-light-8: #d7e3f5;
   --el-color-primary-light-9: #eaf1fb;
   --el-color-primary-dark-2: #194c99;
+  --el-color-success: #1f8a5b;
+  --el-color-warning: #b7791f;
+  --el-color-danger: #c0392b;
+  --el-color-error: #c0392b;
+  --el-font-family:
+    'PingFang SC', 'Microsoft YaHei', -apple-system, BlinkMacSystemFont,
+    'Segoe UI', sans-serif;
   --el-border-radius-base: 6px;
+  --el-border-radius-small: 4px;
   --el-border-color: #dfe5ed;
+  --el-border-color-light: #e6ebf2;
+  --el-border-color-lighter: #eef1f6;
   --el-text-color-primary: #1c2430;
   --el-text-color-regular: #3f4a58;
   --el-text-color-secondary: #7c8797;
+  --el-text-color-placeholder: #a7b0bd;
+  --el-box-shadow-light: 0 4px 14px rgba(28, 36, 48, 0.08);
 
   color: var(--text);
   background: var(--app-bg);
-  font-family:
-    'PingFang SC', 'Microsoft YaHei', -apple-system, BlinkMacSystemFont,
-    'Segoe UI', sans-serif;
+  font-family: var(--el-font-family);
   font-size: 14px;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 * {
   box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: #cdd5e0 transparent;
 }
 
 html,
@@ -66,11 +92,42 @@ h4 {
   color: var(--text);
 }
 
+::selection {
+  background: rgba(31, 95, 191, 0.16);
+}
+
+a:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: #cdd5e0;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #b6c0ce;
+  background-clip: content-box;
+}
+
 /* 页面通用结构 */
 .page {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }
 
 .page-toolbar {
@@ -79,6 +136,7 @@ h4 {
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
+  min-height: 32px;
 }
 
 .page-desc {
@@ -92,6 +150,7 @@ h4 {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
+  box-shadow: var(--shadow-sm);
 }
 
 .panel-header {
@@ -99,14 +158,15 @@ h4 {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 14px 18px;
+  padding: 13px 18px;
   border-bottom: 1px solid var(--border);
 }
 
 .panel-header h3 {
   margin: 0;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
+  letter-spacing: 0.1px;
 }
 
 .panel-body {
@@ -123,7 +183,8 @@ h4 {
 
 .mono {
   font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
-  font-size: 13px;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
 }
 
 /* 让 Element Plus 表格更紧凑、贴近业务系统 */
@@ -131,13 +192,161 @@ h4 {
   --el-table-header-bg-color: #f7f9fc;
   --el-table-header-text-color: #4a5564;
   --el-table-row-hover-bg-color: #f7faff;
+  --el-table-border-color: #edf1f6;
+  --el-table-text-color: #4a5564;
   font-size: 13px;
 }
 
 .el-table th.el-table__cell {
+  font-size: 12px;
   font-weight: 600;
+  letter-spacing: 0.2px;
+}
+
+.el-table td.el-table__cell,
+.el-table th.el-table__cell {
+  padding: 9px 0;
+}
+
+.el-table .cell {
+  line-height: 1.55;
+}
+
+.el-table__inner-wrapper::before {
+  background-color: var(--border);
+}
+
+.el-table__row {
+  transition: background-color 0.15s ease;
+}
+
+/* 表单与输入 */
+.el-form-item {
+  margin-bottom: 18px;
+}
+
+.el-form-item__label {
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.el-input__wrapper,
+.el-textarea__inner {
+  transition: box-shadow 0.18s ease;
+}
+
+.el-input__wrapper.is-focus {
+  box-shadow:
+    0 0 0 1px var(--primary) inset,
+    var(--focus-ring);
+}
+
+.el-textarea__inner:focus {
+  box-shadow:
+    0 0 0 1px var(--primary) inset,
+    var(--focus-ring);
+}
+
+.el-select__wrapper.is-focused {
+  box-shadow:
+    0 0 0 1px var(--primary) inset,
+    var(--focus-ring);
+}
+
+/* 按钮与标签 */
+.el-button {
+  font-weight: 500;
 }
 
 .el-tag {
+  border-radius: var(--radius-sm);
+  font-size: 12px;
   font-weight: 500;
+}
+
+/* 浮层与反馈 */
+.el-dialog {
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+}
+
+.el-dialog__header {
+  padding-bottom: 14px;
+  margin-right: 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.el-dialog__body {
+  padding-top: 18px;
+}
+
+.el-dialog__footer {
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.el-drawer {
+  box-shadow: var(--shadow-lg);
+}
+
+.el-drawer__header {
+  padding: 18px 20px;
+  margin-bottom: 0;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.el-drawer__body {
+  padding: 18px 20px;
+}
+
+.el-drawer__footer {
+  padding: 12px 20px;
+  border-top: 1px solid var(--border);
+}
+
+.el-message-box {
+  border-radius: var(--radius-lg);
+}
+
+.el-pagination {
+  --el-pagination-font-size: 13px;
+  --el-pagination-button-height: 28px;
+  --el-pagination-button-width: 28px;
+}
+
+.el-empty__description p {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+/* 路由切换 */
+.page-fade-enter-active,
+.page-fade-leave-active {
+  transition:
+    opacity 0.18s ease,
+    transform 0.18s ease;
+}
+
+.page-fade-enter-from {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+.page-fade-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }

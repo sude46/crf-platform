@@ -171,11 +171,12 @@ defineExpose({ validate });
 
 <style scoped>
 .form-section {
-  padding: 18px 20px 2px;
+  padding: 18px 20px 4px;
   margin-bottom: 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
+  box-shadow: var(--shadow-sm);
 }
 
 .section-header {
@@ -211,7 +212,7 @@ defineExpose({ validate });
 .field-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 20px;
+  gap: 0 24px;
 }
 
 .repeat-row {

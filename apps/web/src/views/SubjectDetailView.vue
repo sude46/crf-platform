@@ -35,6 +35,10 @@ const submittedCount = computed(
   () => subject.value?.stages.filter((stage) => stage.status === 'submitted').length ?? 0,
 );
 
+const progressPercent = computed(() =>
+  Math.round((submittedCount.value / STAGES.length) * 100),
+);
+
 function formatDate(value: string | null): string {
   if (!value) {
     return '—';
@@ -178,9 +182,17 @@ onMounted(load);
       <section class="panel">
         <header class="panel-header">
           <h3>访视阶段</h3>
-          <span class="muted">
-            已提交 {{ submittedCount }} / {{ STAGES.length }} 个阶段
-          </span>
+          <div class="stage-progress">
+            <span class="progress-text">
+              已完成 {{ submittedCount }} / {{ STAGES.length }} 个阶段
+            </span>
+            <el-progress
+              class="progress-bar"
+              :percentage="progressPercent"
+              :stroke-width="6"
+              :show-text="false"
+            />
+          </div>
         </header>
 
         <ul class="stage-list">
@@ -278,9 +290,25 @@ onMounted(load);
   color: var(--text-muted);
 }
 
+.stage-progress {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.progress-text {
+  color: var(--text-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.progress-bar {
+  width: 140px;
+}
+
 .stage-list {
   margin: 0;
-  padding: 8px 0;
+  padding: 6px 0;
   list-style: none;
 }
 
@@ -290,6 +318,11 @@ onMounted(load);
   align-items: center;
   gap: 16px;
   padding: 14px 22px;
+  transition: background-color 0.15s ease;
+}
+
+.stage-item:hover {
+  background: var(--surface-muted);
 }
 
 .stage-item:not(.is-last)::after {
@@ -300,6 +333,10 @@ onMounted(load);
   left: 35px;
   width: 1px;
   background: var(--border);
+}
+
+.stage-item.is-success:not(.is-last)::after {
+  background: #cfe9dc;
 }
 
 .stage-index {
@@ -316,6 +353,10 @@ onMounted(load);
   color: var(--text-muted);
   font-size: 12px;
   background: var(--surface);
+  transition:
+    border-color 0.15s ease,
+    color 0.15s ease,
+    background-color 0.15s ease;
 }
 
 .stage-item.is-success .stage-index {

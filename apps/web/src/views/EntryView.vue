@@ -311,6 +311,7 @@ onMounted(() => {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
+  box-shadow: var(--shadow-sm);
   color: var(--text-secondary);
   font-size: 13px;
 }
@@ -327,6 +328,9 @@ onMounted(() => {
 }
 
 .form-panel {
-  padding: 18px 20px 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
 }
 </style>

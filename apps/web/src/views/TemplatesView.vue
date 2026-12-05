@@ -227,6 +227,10 @@ onMounted(load);
   text-overflow: ellipsis;
 }
 
+:deep(.el-table__row) {
+  cursor: pointer;
+}
+
 .draft-hint {
   display: block;
   margin-top: 4px;

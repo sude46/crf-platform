@@ -333,9 +333,11 @@ onMounted(load);
 .metrics {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
+  overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
+  box-shadow: var(--shadow-sm);
 }
 
 .metric {
@@ -344,6 +346,11 @@ onMounted(load);
   gap: 12px;
   padding: 18px 20px;
   border-right: 1px solid var(--border);
+  transition: background-color 0.16s ease;
+}
+
+.metric:hover {
+  background: var(--surface-muted);
 }
 
 .metric:last-child {
@@ -361,6 +368,14 @@ onMounted(load);
   color: var(--primary);
   font-size: 18px;
   background: var(--primary-weak);
+  transition:
+    background-color 0.16s ease,
+    color 0.16s ease;
+}
+
+.metric:hover .metric-icon {
+  color: var(--primary-hover);
+  background: #dfeaf9;
 }
 
 .metric-body {
@@ -379,6 +394,7 @@ onMounted(load);
   font-weight: 600;
   line-height: 1.2;
   color: var(--text);
+  font-variant-numeric: tabular-nums;
 }
 
 .metric-hint {
@@ -402,6 +418,7 @@ onMounted(load);
   text-align: left;
   background: transparent;
   cursor: pointer;
+  transition: background-color 0.16s ease;
 }
 
 .workflow-step:last-child {
@@ -410,6 +427,15 @@ onMounted(load);
 
 .workflow-step:hover {
   background: var(--surface-muted);
+}
+
+.workflow-step:hover .step-index {
+  color: #ffffff;
+  background: var(--primary);
+}
+
+.workflow-step:hover .step-link {
+  text-decoration: underline;
 }
 
 .step-index {
@@ -424,6 +450,9 @@ onMounted(load);
   font-size: 12px;
   font-weight: 600;
   background: var(--primary-weak);
+  transition:
+    background-color 0.16s ease,
+    color 0.16s ease;
 }
 
 .step-body {

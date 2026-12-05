@@ -116,7 +116,11 @@ async function onCommand(command: string): Promise<void> {
       </header>
 
       <main class="content">
-        <router-view />
+        <router-view v-slot="{ Component }">
+          <transition name="page-fade" mode="out-in">
+            <component :is="Component" />
+          </transition>
+        </router-view>
       </main>
     </div>
   </div>
@@ -125,15 +129,18 @@ async function onCommand(command: string): Promise<void> {
 <style scoped>
 .app-shell {
   display: flex;
-  min-height: 100vh;
+  height: 100vh;
+  overflow: hidden;
   background: var(--app-bg);
 }
 
 .sidebar {
   display: flex;
   flex-direction: column;
-  width: 212px;
+  width: 216px;
+  height: 100%;
   flex-shrink: 0;
+  overflow-y: auto;
   border-right: 1px solid var(--border);
   background: var(--surface);
 }
@@ -177,7 +184,7 @@ async function onCommand(command: string): Promise<void> {
 
 .nav {
   flex: 1;
-  padding: 16px 10px;
+  padding: 14px 10px;
 }
 
 .nav-group {
@@ -249,6 +256,7 @@ async function onCommand(command: string): Promise<void> {
   flex-direction: column;
   flex: 1;
   min-width: 0;
+  height: 100%;
 }
 
 .topbar {
@@ -256,7 +264,8 @@ async function onCommand(command: string): Promise<void> {
   align-items: center;
   justify-content: space-between;
   gap: 24px;
-  height: 60px;
+  height: 58px;
+  flex-shrink: 0;
   padding: 0 24px;
   border-bottom: 1px solid var(--border);
   background: var(--surface);
@@ -317,6 +326,8 @@ async function onCommand(command: string): Promise<void> {
 .content {
   flex: 1;
   min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
   padding: 20px 24px 32px;
 }
 

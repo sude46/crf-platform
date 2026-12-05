@@ -627,9 +627,10 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   gap: 24px;
-  padding: 14px 24px;
+  min-height: 60px;
+  padding: 12px 24px;
   border-bottom: 1px solid var(--border);
-  background: #ffffff;
+  background: var(--surface);
 }
 
 .header-left {
@@ -691,7 +692,7 @@ onMounted(() => {
 }
 
 .props-panel {
-  padding: 20px;
+  padding: 18px;
   overflow-y: auto;
   border-left: 1px solid var(--border);
 }
@@ -717,6 +718,14 @@ onMounted(() => {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   overflow: hidden;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.section-node:has(.section-row.active) {
+  border-color: #b9cfe9;
+  box-shadow: 0 0 0 2px rgba(31, 95, 191, 0.08);
 }
 
 .section-row {
@@ -726,6 +735,11 @@ onMounted(() => {
   padding: 10px 10px 10px 12px;
   cursor: pointer;
   background: var(--surface-muted);
+  transition: background-color 0.15s ease;
+}
+
+.section-row:hover {
+  background: #f2f6fb;
 }
 
 .section-row.active {
@@ -768,16 +782,20 @@ onMounted(() => {
   align-items: center;
   gap: 6px;
   padding: 7px 8px;
-  border-radius: 8px;
+  border-radius: 5px;
   cursor: pointer;
+  transition:
+    background-color 0.12s ease,
+    box-shadow 0.12s ease;
 }
 
 .field-row:hover {
-  background: #f5f7fa;
+  background: var(--surface-hover);
 }
 
 .field-row.active {
   background: var(--primary-weak);
+  box-shadow: inset 0 0 0 1px #c3d6ee;
 }
 
 .drag-dot {
@@ -820,9 +838,9 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 14px 24px;
-  border-bottom: 1px solid #eef3fa;
-  background: #ffffff;
+  padding: 13px 24px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
 }
 
 .toolbar-title {

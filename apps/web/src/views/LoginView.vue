@@ -74,6 +74,7 @@ async function submit(): Promise<void> {
         <el-form-item label="邮箱" prop="email">
           <el-input
             v-model="form.email"
+            size="large"
             placeholder="请输入邮箱"
             autocomplete="username"
           />
@@ -81,6 +82,7 @@ async function submit(): Promise<void> {
         <el-form-item label="密码" prop="password">
           <el-input
             v-model="form.password"
+            size="large"
             type="password"
             show-password
             placeholder="请输入密码"
@@ -91,6 +93,7 @@ async function submit(): Promise<void> {
         <el-button
           class="submit-button"
           type="primary"
+          size="large"
           native-type="submit"
           :loading="loading"
         >
@@ -110,17 +113,19 @@ async function submit(): Promise<void> {
   justify-content: center;
   min-height: 100vh;
   padding: 24px;
-  background: var(--app-bg);
+  background:
+    radial-gradient(900px 480px at 50% -8%, #e9f0f9 0%, transparent 60%),
+    var(--app-bg);
 }
 
 .login-card {
-  width: 400px;
+  width: 392px;
   max-width: 100%;
-  padding: 32px;
+  padding: 34px 34px 28px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--surface);
-  box-shadow: 0 10px 30px rgba(28, 36, 48, 0.06);
+  box-shadow: var(--shadow-md);
 }
 
 .brand {
@@ -163,7 +168,7 @@ async function submit(): Promise<void> {
 
 .submit-button {
   width: 100%;
-  margin-top: 4px;
+  margin-top: 6px;
 }
 
 .login-hint {

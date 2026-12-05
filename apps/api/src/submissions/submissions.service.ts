@@ -402,13 +402,30 @@ export class SubmissionsService {
       Array.from(new Set(documents.map((item) => item.subjectId))),
     );
 
+    const labelCounts = new Map<string, number>([
+      ['受试者编号', 1],
+      ['姓名', 1],
+      ['访视阶段', 1],
+      ['状态', 1],
+      ['更新时间', 1],
+    ]);
+    for (const field of fields) {
+      labelCounts.set(field.label, (labelCounts.get(field.label) ?? 0) + 1);
+    }
+
     const header = [
       '受试者编号',
       '姓名',
       '访视阶段',
       '状态',
       '更新时间',
-      ...fields.map((field) => (field.unit ? `${field.label}(${field.unit})` : field.label)),
+      ...fields.map((field) => {
+        const label =
+          (labelCounts.get(field.label) ?? 0) > 1
+            ? `${field.sectionTitle}·${field.label}`
+            : field.label;
+        return field.unit ? `${label}(${field.unit})` : label;
+      }),
     ];
 
     const stageOrder = new Map<StageKey, number>(

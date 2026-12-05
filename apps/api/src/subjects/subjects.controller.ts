@@ -23,11 +23,13 @@ import { RequirePermissions } from '../auth/permissions.decorator';
 import { PermissionsGuard } from '../auth/permissions.guard';
 import {
   CreateSubjectDto,
+  DynamicTableQuery,
   ListSubjectsQuery,
   UpdateSubjectDto,
 } from './dto/subject.dto';
 import {
   SubjectsService,
+  type DynamicTable,
   type PaginatedSubjects,
   type SubjectDetail,
 } from './subjects.service';
@@ -43,6 +45,12 @@ export class SubjectsController {
   @ApiOperation({ summary: '受试者列表' })
   list(@Query() query: ListSubjectsQuery): Promise<PaginatedSubjects> {
     return this.subjectsService.list(query);
+  }
+
+  @Get('dynamic-table')
+  @ApiOperation({ summary: '按模板阶段生成动态数据列' })
+  dynamicTable(@Query() query: DynamicTableQuery): Promise<DynamicTable> {
+    return this.subjectsService.dynamicTable(query);
   }
 
   @Post()

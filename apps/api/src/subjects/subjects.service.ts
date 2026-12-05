@@ -40,6 +40,7 @@ import { TemplatesService } from '../templates/templates.service';
 import { Submission } from '../submissions/submission.schema';
 import {
   CreateSubjectDto,
+  DynamicTableQuery,
   ListSubjectsQuery,
   UpdateSubjectDto,
 } from './dto/subject.dto';
@@ -91,6 +92,30 @@ export interface PaginatedSubjects {
   total: number;
   page: number;
   pageSize: number;
+}
+
+export interface DynamicTableColumn {
+  key: string;
+  label: string;
+  type: string;
+}
+
+export interface DynamicTableRow {
+  subjectId: string;
+  subjectNo: string;
+  subjectName: string;
+  status: SubjectStatus;
+  updatedAt: string | null;
+  submittedAt: string | null;
+  values: Record<string, string>;
+}
+
+export interface DynamicTable {
+  templateId: string;
+  templateName: string;
+  stage: StageKey;
+  columns: DynamicTableColumn[];
+  rows: DynamicTableRow[];
 }
 
 const DEFAULT_FOLLOW_UP_DAYS = [30, 90, 180];
@@ -643,6 +668,131 @@ export class SubjectsService {
       page,
       pageSize,
     };
+  }
+
+  /** 按模板阶段生成动态列，返回该阶段各受试者的提交值。 */
+  async dynamicTable(query: DynamicTableQuery): Promise<DynamicTable> {
+    const template = await this.templatesService.findOne(query.templateId);
+    if (template.currentVersion < 1) {
+      throw new BadRequestException('该模板尚未发布，无法生成动态列');
+    }
+    const version = await this.templatesService.getVersion(
+      query.templateId,
+      template.currentVersion,
+    );
+    const sections = version.sections.filter(
+      (section) =>
+        section.stageScope.includes(query.stage) && !section.repeatable,
+    );
+    const columns: DynamicTableColumn[] = sections.flatMap((section) =>
+      section.fields
+        .filter((field) => !field.archived && field.type !== 'group')
+        .map((field) => ({
+          key: `${section.key}.${field.key}`,
+          label: `${section.title} · ${field.label}`,
+          type: field.type,
+        })),
+    );
+
+    const subjectFilter: Record<string, unknown> = {};
+    if (query.studyId) {
+      subjectFilter.studyId = query.studyId;
+    }
+    const subjectDocs = (await this.subjectModel
+      .find(subjectFilter)
+      .select('subjectNo name status')
+      .lean()
+      .exec()) as unknown as Array<{
+      _id: unknown;
+      subjectNo?: string;
+      name?: string;
+      status?: SubjectStatus;
+    }>;
+    const subjectMap = new Map(
+      subjectDocs.map((document) => [String(document._id), document]),
+    );
+
+    if (subjectMap.size === 0) {
+      return {
+        templateId: query.templateId,
+        templateName: template.name,
+        stage: query.stage,
+        columns,
+        rows: [],
+      };
+    }
+
+    const submissions = (await this.submissionModel
+      .find({
+        templateId: query.templateId,
+        stage: query.stage,
+        subjectId: { $in: [...subjectMap.keys()] },
+      })
+      .sort({ updatedAt: -1 })
+      .limit(1000)
+      .lean()
+      .exec()) as unknown as Array<{
+      subjectId: string;
+      data?: Record<string, unknown>;
+      updatedAt?: Date;
+      submittedAt?: Date | null;
+    }>;
+
+    const rows: DynamicTableRow[] = [];
+    for (const submission of submissions) {
+      const subject = subjectMap.get(submission.subjectId);
+      if (!subject) {
+        continue;
+      }
+      const values: Record<string, string> = {};
+      for (const column of columns) {
+        const [sectionKey, fieldKey] = column.key.split('.');
+        const sectionData = submission.data?.[sectionKey];
+        const raw =
+          sectionData &&
+          typeof sectionData === 'object' &&
+          !Array.isArray(sectionData)
+            ? (sectionData as Record<string, unknown>)[fieldKey]
+            : undefined;
+        values[column.key] = this.formatDynamicValue(raw);
+      }
+      rows.push({
+        subjectId: submission.subjectId,
+        subjectNo: subject.subjectNo ?? '',
+        subjectName: subject.name ?? '',
+        status: subject.status ?? 'screening',
+        updatedAt: toIso(submission.updatedAt),
+        submittedAt: toIso(submission.submittedAt ?? null),
+        values,
+      });
+    }
+
+    return {
+      templateId: query.templateId,
+      templateName: template.name,
+      stage: query.stage,
+      columns,
+      rows,
+    };
+  }
+
+  private formatDynamicValue(value: unknown): string {
+    if (value === null || value === undefined || value === '') {
+      return '';
+    }
+    if (Array.isArray(value)) {
+      return value
+        .map((item) => this.formatDynamicValue(item))
+        .filter(Boolean)
+        .join('、');
+    }
+    if (typeof value === 'object') {
+      if ('label' in value) {
+        return String((value as { label: unknown }).label ?? '');
+      }
+      return JSON.stringify(value);
+    }
+    return String(value);
   }
 
   private async buildProgress(subjectId: string): Promise<SubjectStageProgress[]> {

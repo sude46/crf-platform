@@ -3,11 +3,14 @@ import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus';
 import {
+  STAGES,
+  STAGE_LABELS,
   STUDY_CRITERION_TYPE_LABELS,
   SUBJECT_SEXES,
   SUBJECT_SEX_LABELS,
   SUBJECT_STATUSES,
   SUBJECT_STATUS_LABELS,
+  type StageKey,
   type StudyCriterionType,
   type SubjectSex,
   type SubjectStatus,
@@ -18,10 +21,13 @@ import {
   deleteSubject,
   downloadImportTemplate,
   exportSubjectsExcel,
+  getDynamicTable,
   getSubject,
   importSubjectsExcel,
   listSubjects,
   updateSubject,
+  type DynamicTableColumn,
+  type DynamicTableRow,
   type ImportSubjectsResult,
   type SubjectSummary,
 } from '@/api/subjects';
@@ -58,6 +64,14 @@ const importDialogVisible = ref(false);
 const importing = ref(false);
 const importFile = ref<File | null>(null);
 const importResult = ref<ImportSubjectsResult | null>(null);
+
+const dynamicVisible = ref(false);
+const dynamicLoading = ref(false);
+const dynamicTemplateId = ref('');
+const dynamicStage = ref<StageKey>('admission');
+const dynamicTemplateName = ref('');
+const dynamicColumns = ref<DynamicTableColumn[]>([]);
+const dynamicRows = ref<DynamicTableRow[]>([]);
 
 function onImportFileChange(file: { raw?: File }): void {
   importFile.value = file.raw ?? null;
@@ -184,6 +198,42 @@ const drawerTitle = computed(() =>
 const publishedTemplates = computed(() =>
   templates.value.filter((item) => item.status === 'published'),
 );
+
+async function loadDynamicTable(): Promise<void> {
+  if (!dynamicTemplateId.value) {
+    ElMessage.warning('请先选择表单模板');
+    return;
+  }
+  dynamicLoading.value = true;
+  try {
+    const result = await getDynamicTable({
+      templateId: dynamicTemplateId.value,
+      stage: dynamicStage.value,
+      studyId: filters.studyId || undefined,
+    });
+    dynamicTemplateName.value = result.templateName;
+    dynamicColumns.value = result.columns;
+    dynamicRows.value = result.rows;
+  } catch (error) {
+    ElMessage.error(getErrorMessage(error, '动态数据加载失败'));
+  } finally {
+    dynamicLoading.value = false;
+  }
+}
+
+function openDynamicTable(): void {
+  if (publishedTemplates.value.length === 0) {
+    ElMessage.warning('暂无已发布模板，请先发布表单模板');
+    return;
+  }
+  dynamicTemplateId.value =
+    filters.templateId || publishedTemplates.value[0]?.id || '';
+  dynamicStage.value = 'admission';
+  dynamicColumns.value = [];
+  dynamicRows.value = [];
+  dynamicVisible.value = true;
+  void loadDynamicTable();
+}
 
 function formatDate(value: string | null): string {
   if (!value) {
@@ -416,6 +466,7 @@ onMounted(async () => {
           Excel 导入
         </el-button>
         <el-button @click="handleExport">导出 Excel</el-button>
+        <el-button @click="openDynamicTable">动态数据视图</el-button>
         <el-button
           v-if="can('subject:write')"
           type="primary"
@@ -777,6 +828,85 @@ onMounted(async () => {
         </el-button>
       </template>
     </el-dialog>
+
+    <el-dialog
+      v-model="dynamicVisible"
+      title="动态数据视图"
+      width="92%"
+      top="5vh"
+    >
+      <div class="dynamic-toolbar">
+        <el-select
+          v-model="dynamicTemplateId"
+          placeholder="选择表单模板"
+          class="dynamic-select"
+          @change="loadDynamicTable"
+        >
+          <el-option
+            v-for="template in publishedTemplates"
+            :key="template.id"
+            :label="`${template.name}（v${template.currentVersion}）`"
+            :value="template.id"
+          />
+        </el-select>
+        <el-select
+          v-model="dynamicStage"
+          class="dynamic-stage"
+          @change="loadDynamicTable"
+        >
+          <el-option
+            v-for="stage in STAGES"
+            :key="stage"
+            :label="STAGE_LABELS[stage]"
+            :value="stage"
+          />
+        </el-select>
+        <span class="dynamic-hint">
+          {{ dynamicTemplateName }} · 列由模板字段动态生成，仅展示非重复分组字段
+        </span>
+      </div>
+      <el-table
+        v-loading="dynamicLoading"
+        :data="dynamicRows"
+        border
+        max-height="60vh"
+      >
+        <el-table-column label="受试者编号" width="140" fixed>
+          <template #default="{ row }">
+            <span class="mono">{{ row.subjectNo }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="subjectName" label="姓名" width="100" fixed />
+        <el-table-column label="状态" width="100">
+          <template #default="{ row }">
+            <el-tag
+              size="small"
+              :type="statusTypes[row.status as SubjectStatus]"
+              effect="light"
+            >
+              {{ SUBJECT_STATUS_LABELS[row.status as SubjectStatus] }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column
+          v-for="column in dynamicColumns"
+          :key="column.key"
+          :label="column.label"
+          min-width="160"
+          show-overflow-tooltip
+        >
+          <template #default="{ row }">
+            {{ row.values[column.key] || '—' }}
+          </template>
+        </el-table-column>
+        <template #empty>
+          <el-empty description="当前模板阶段暂无提交数据" :image-size="64" />
+        </template>
+      </el-table>
+      <template #footer>
+        <el-button @click="dynamicVisible = false">关闭</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -856,6 +986,27 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+.dynamic-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.dynamic-select {
+  width: 260px;
+}
+
+.dynamic-stage {
+  width: 140px;
+}
+
+.dynamic-hint {
+  color: var(--text-muted);
+  font-size: 12px;
 }
 
 .import-file {

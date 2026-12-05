@@ -16,8 +16,10 @@ import {
   ValidateNested,
 } from 'class-validator';
 import {
+  STAGES,
   SUBJECT_SEXES,
   SUBJECT_STATUSES,
+  type StageKey,
   type SubjectSex,
   type SubjectStatus,
 } from '@crf/shared';
@@ -215,4 +217,19 @@ export class ListSubjectsQuery {
   @Min(1)
   @Max(200)
   pageSize?: number;
+}
+
+export class DynamicTableQuery {
+  @ApiProperty({ description: '表单模板 ID' })
+  @IsString()
+  templateId: string;
+
+  @ApiProperty({ enum: STAGES, description: '访视阶段' })
+  @IsIn(STAGES, { message: '访视阶段取值不合法' })
+  stage: StageKey;
+
+  @ApiPropertyOptional({ description: '按研究项目筛选' })
+  @IsOptional()
+  @IsString()
+  studyId?: string;
 }

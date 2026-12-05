@@ -1,6 +1,7 @@
 import type {
   FollowUpPlanItem,
   QualityFlag,
+  StageKey,
   SubjectCriterionResult,
   SubjectSex,
   SubjectStatus,
@@ -139,6 +140,41 @@ export async function exportSubjectsExcel(): Promise<void> {
 export interface ImportSubjectsResult {
   created: number;
   failed: Array<{ row: number; message: string }>;
+}
+
+export interface DynamicTableColumn {
+  key: string;
+  label: string;
+  type: string;
+}
+
+export interface DynamicTableRow {
+  subjectId: string;
+  subjectNo: string;
+  subjectName: string;
+  status: SubjectStatus;
+  updatedAt: string | null;
+  submittedAt: string | null;
+  values: Record<string, string>;
+}
+
+export interface DynamicTable {
+  templateId: string;
+  templateName: string;
+  stage: StageKey;
+  columns: DynamicTableColumn[];
+  rows: DynamicTableRow[];
+}
+
+export async function getDynamicTable(params: {
+  templateId: string;
+  stage: StageKey;
+  studyId?: string;
+}): Promise<DynamicTable> {
+  const { data } = await http.get<DynamicTable>('/subjects/dynamic-table', {
+    params,
+  });
+  return data;
 }
 
 export async function importSubjectsExcel(

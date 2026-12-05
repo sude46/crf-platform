@@ -72,7 +72,7 @@ cp .env.example .env
 SMOKE_EMAIL=admin@crf.local SMOKE_PASSWORD=你的密码 SMOKE_BASE_URL=http://localhost:8080 pnpm test:smoke
 ```
 
-检查健康检查、登录、项目、已发布模板、受试者、数据管理、动态数据视图等关键接口。PowerShell 请先分别设置 `$env:SMOKE_EMAIL`、`$env:SMOKE_PASSWORD`、`$env:SMOKE_BASE_URL`，再执行 `pnpm test:smoke`。
+检查健康检查、登录、项目、已发布模板、受试者、数据管理、动态数据视图等关键接口，并扫描项目、模板、受试者、提交、方案偏离、不良事件中的连续问号乱码。PowerShell 请先分别设置 `$env:SMOKE_EMAIL`、`$env:SMOKE_PASSWORD`、`$env:SMOKE_BASE_URL`，再执行 `pnpm test:smoke`。
 
 ## 语音录入、OCR 与动态列
 

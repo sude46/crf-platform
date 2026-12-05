@@ -12,6 +12,7 @@ if (!email || !password) {
 
 const failures = [];
 const passes = [];
+const warnings = [];
 
 function check(name, condition, detail = '') {
   if (condition) {
@@ -19,6 +20,34 @@ function check(name, condition, detail = '') {
   } else {
     failures.push(`${name}${detail ? `：${detail}` : ''}`);
   }
+}
+
+function collectGarbled(value, path, hits) {
+  if (value === null || value === undefined) {
+    return;
+  }
+  if (typeof value === 'string') {
+    if (/\?{2,}/.test(value) || value.includes('\uFFFD')) {
+      hits.push(`${path}=${value}`);
+    }
+    return;
+  }
+  if (Array.isArray(value)) {
+    value.forEach((item, index) => collectGarbled(item, `${path}[${index}]`, hits));
+    return;
+  }
+  if (typeof value === 'object') {
+    Object.keys(value).forEach((key) =>
+      collectGarbled(value[key], path ? `${path}.${key}` : key, hits),
+    );
+  }
+}
+
+function checkEncoding(name, payload) {
+  const hits = [];
+  collectGarbled(payload, name, hits);
+  check(`${name}编码检查`, hits.length === 0, hits.slice(0, 3).join('；'));
+  return hits;
 }
 
 async function request(path, options = {}) {
@@ -91,8 +120,46 @@ check(
   `列 ${dynamic?.body?.columns?.length ?? 0}，行 ${dynamic?.body?.rows?.length ?? 0}`,
 );
 
+checkEncoding('研究项目数据', studies.body);
+checkEncoding('模板数据', templates.body);
+checkEncoding('受试者数据', subjects.body);
+checkEncoding('提交数据', submissions?.body);
+checkEncoding('动态视图数据', dynamic?.body);
+
+let auditGarbled = 0;
+for (const subject of subjectList) {
+  const deviations = await request(
+    `/api/deviations?subjectId=${subject.id}`,
+    { headers },
+  );
+  checkEncoding(`${subject.subjectNo}方案偏离`, deviations.body);
+
+  const adverseEvents = await request(
+    `/api/adverse-events?subjectId=${subject.id}`,
+    { headers },
+  );
+  checkEncoding(`${subject.subjectNo}不良事件`, adverseEvents.body);
+
+  const audit = await request(
+    `/api/audit?subjectId=${subject.id}&pageSize=200`,
+    { headers },
+  );
+  const hits = [];
+  collectGarbled(audit.body, `${subject.subjectNo}审计`, hits);
+  auditGarbled += hits.length;
+}
+
+if (auditGarbled > 0) {
+  warnings.push(
+    `历史审计中存在 ${auditGarbled} 处编码异常旧值（审计按设计只读，未计入失败）`,
+  );
+}
+
 for (const item of passes) {
   console.log(`PASS ${item}`);
+}
+for (const item of warnings) {
+  console.warn(`WARN ${item}`);
 }
 for (const item of failures) {
   console.error(`FAIL ${item}`);
